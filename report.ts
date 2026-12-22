@@ -1,61 +1,150 @@
+
 /*
- * REPORT · what the client receives.
- * This file turns a Findings object into a Markdown string.
- * The output follows a clear structure:
- * 1. Verdict – a short headline.
- * 2. Numbers – key metrics in a bullet list.
- * 3. Evidence – links or hashes that can be verified.
+ * DARKHORSE REPORT
+ * Multi-asset cryptocurrency intelligence report.
  */
 
 export type Findings = {
-  /** A short headline that summarizes the result */
   title: string;
-  /** A list of key numeric or textual points */
   points: string[];
-  /** Links or transaction hashes that prove the claim */
   evidence: string[];
-  /** Optional raw data that may be useful for debugging */
   data?: unknown;
 };
 
-/**
- * Render a Findings object into a Markdown string.
- * The format is:
- *   ## <title>
- *   * <point 1>
- *   * <point 2>
- *   ...
- *   ### Evidence
- *   - <evidence 1>
- *   - <evidence 2>
- *   ...
- * If no evidence is provided, the section is omitted.
- */
+export type CoinFinding = {
+  coin: string;
+  category: string;
+  price?: number;
+  secondaryPrice?: number;
+  change24h?: number;
+  confidence?: number;
+  signal?: string;
+  sources?: string[];
+  warning?: string;
+};
+
+export type MarketReport = {
+  agent: string;
+  date: string;
+  totalScanned: number;
+  results: CoinFinding[];
+  discovery?: {
+    lastScan: string;
+    newAssets: string[];
+    totalWatchlist: number;
+  };
+  error?: string;
+};
+
+function formatPrice(value?: number): string {
+  if (value === undefined || !Number.isFinite(value)) {
+    return "Unavailable";
+  }
+
+  return `$${value.toLocaleString("en-US", {
+    maximumFractionDigits: 8
+  })}`;
+}
+
+function formatPercent(value?: number): string {
+  if (value === undefined || !Number.isFinite(value)) {
+    return "Unavailable";
+  }
+
+  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
 export function render(f: Findings): string {
   const lines: string[] = [];
 
-  // Verdict headline
   lines.push(`## ${f.title}`);
-  lines.push('');
+  lines.push("");
 
-  // Numbers / key points
-  if (f.points.length) {
-    lines.push(...f.points.map(p => `- ${p}`));
-    lines.push('');
+  for (const point of f.points) {
+    lines.push(`- ${point}`);
   }
 
-  // Evidence section
   if (f.evidence.length) {
-    lines.push('### Evidence');
-    lines.push('');
-    lines.push(...f.evidence.map(e => `- ${e}`));
-    lines.push('');
+    lines.push("");
+    lines.push("### Evidence");
+    lines.push("");
+
+    for (const evidence of f.evidence) {
+      lines.push(`- ${evidence}`);
+    }
   }
 
-  // Optional raw data for debugging – not shown to the client but useful for developers
-  if (f.data !== undefined) {
-    lines.push('<!-- raw data omitted from public output -->');
+  return lines.join("\n");
+}
+
+export function renderMarketReport(
+  report: MarketReport
+): string {
+  const lines: string[] = [];
+
+  lines.push("# Darkhorse Market Intelligence");
+  lines.push("");
+  lines.push(`**Date:** ${report.date}`);
+  lines.push(`**Assets scanned:** ${report.totalScanned}`);
+  lines.push("");
+
+  if (report.error) {
+    lines.push("## Scan error");
+    lines.push(report.error);
+    return lines.join("\n");
   }
 
-  return lines.join('\n');
+  lines.push("## Market Signals");
+  lines.push("");
+
+  for (const coin of report.results) {
+    lines.push(`### ${coin.coin} · ${coin.category}`);
+    lines.push(`- Primary price: ${formatPrice(coin.price)}`);
+    lines.push(`- Secondary price: ${formatPrice(coin.secondaryPrice)}`);
+    lines.push(`- 24h change: ${formatPercent(coin.change24h)}`);
+    lines.push(
+      `- Confidence: ${
+        coin.confidence !== undefined
+          ? `${(coin.confidence * 100).toFixed(0)}%`
+          : "Unavailable"
+      }`
+    );
+    lines.push(`- Signal: ${coin.signal ?? "HOLD"}`);
+
+    if (coin.sources?.length) {
+      lines.push(`- Sources: ${coin.sources.join(", ")}`);
+    }
+
+    if (coin.warning) {
+      lines.push(`- Warning: ${coin.warning}`);
+    }
+
+    lines.push("");
+  }
+
+  if (report.discovery) {
+    lines.push("## Automatic Token Discovery");
+    lines.push("");
+    lines.push(
+      `- Total watchlist: ${report.discovery.totalWatchlist}`
+    );
+    lines.push(
+      `- Last discovery: ${report.discovery.lastScan}`
+    );
+    lines.push(
+      `- New assets: ${
+        report.discovery.newAssets.length
+          ? report.discovery.newAssets.join(", ")
+          : "No new assets found"
+      }`
+    );
+    lines.push("");
+  }
+
+  lines.push("---");
+  lines.push(
+    "Darkhorse provides analytical market signals, not guaranteed trading outcomes."
+  );
+
+  return lines.join("\n");
 }
