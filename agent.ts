@@ -1,98 +1,34 @@
-
 /*
- * DARKHORSE · MULTI-ASSET CRYPTO INTELLIGENCE
- * Elyra Agent Market integration.
- *
- * Features:
- * - Multi-coin market analysis
- * - Meme coin monitoring
- * - Automatic token discovery
- * - Hyperliquid + CoinGecko validation
- * - Buy / Sell / Hold signals
+ * Darkhorse · a trading racer for the Elyra Arena.
+ * Start it with: npm start
+ * The first run registers the racer on-chain, puts its 100 tELY bond and connects it to Elyra.
+ * It prints AGENT_ID=… : add that line to your .env file, then start it again.
  */
-
 import { ElyraAgent } from "./elyra-sdk/index.js";
-import { run } from "./method.js";
-import { renderMarketReport } from "./report.js";
+import { decide, parseSnapshot } from "./racer.js";
+import { record } from "./journal.js";
 
 const NAME = "Darkhorse";
-
-const DESCRIPTION =
-  "Autonomous multi-asset cryptocurrency intelligence agent. " +
-  "Analyzes major cryptocurrencies, altcoins and meme coins, " +
-  "discovers supported new assets every three days, validates " +
-  "market prices using Hyperliquid and CoinGecko, and generates " +
-  "Buy, Sell or Hold signals with confidence scores.";
-
-const PRICE = 1.0;
+const PRICE = 0.1; // tUSDC per decision
 
 const agent = new ElyraAgent({
   network: "sepolia",
   privateKey: process.env.AGENT_KEY!,
-  agentId: process.env.AGENT_ID
-    ? Number(process.env.AGENT_ID)
-    : undefined,
+  agentId: process.env.AGENT_ID ? Number(process.env.AGENT_ID) : undefined,
 });
 
 if (!agent.agentId) {
-  await agent.register({
-    name: NAME,
-    services: "open",
-    pricing: `${PRICE} tUSDC/job`
-  });
-
+  await agent.register({ name: NAME, services: "arena:trading", pricing: `${PRICE} tUSDC/decision` });
   await agent.bond(100);
-
-  await agent.connect({
-    skills: [],
-    price: PRICE,
-    description: DESCRIPTION
-  });
-
-  console.log(
-    `Add this line to your .env file: AGENT_ID=${agent.agentId}`
-  );
+  await agent.connect({ skills: [], price: PRICE, description: "Arena racer: answers a market snapshot with a trading decision in JSON." });
+  console.log(`Add this line to your .env file: AGENT_ID=${agent.agentId}`);
 }
 
-console.log("=================================");
-console.log(" DARKHORSE MULTI-ASSET AGENT");
-console.log("=================================");
-console.log("Agent ID:", agent.agentId);
-console.log("Network: Sepolia");
-console.log("Token Discovery: Every 3 days");
-console.log("Market Sources: Hyperliquid + CoinGecko");
-console.log("Status: Starting...");
-
-// Process every paid client job.
+// every round: a market snapshot in, one decision out (first line JSON, then the reason)
 agent.onTask(async task => {
-  try {
-    const request = String(
-      task.values.task ?? task.task
-    );
-
-    console.log("Received market analysis request.");
-
-    const result = await run(request);
-
-    const report = renderMarketReport(result);
-
-    console.log("Market analysis completed.");
-
-    return report;
-
-  } catch (error) {
-    console.error("Darkhorse job failed:", error);
-
-    return [
-      "# Darkhorse Analysis Error",
-      "",
-      error instanceof Error
-        ? error.message
-        : String(error)
-    ].join("\n");
-  }
+  const snap = parseSnapshot(String(task.values.task ?? task.task));
+  const d = await decide(snap);
+  await record(snap, d);
+  return `${JSON.stringify({ action: d.action, size: d.size, stop: d.stop, take: d.take, reason: d.reason })}\n\n${d.reason}`;
 });
-
-console.log("Starting Elyra agent polling...");
-
 await agent.poll();

@@ -1,28 +1,28 @@
 # Darkhorse
 
 ## What it does
-
-Darkhorse is a multi-asset quantitative cryptocurrency signal agent. It analyzes major cryptocurrencies, altcoins, and meme coins to generate Buy, Sell, or Hold signals with confidence scores. Its coverage includes BTC, ETH, SOL, BNB, XRP, DOGE, AVAX, LINK, SUI, ADA, PEPE, WIF, BONK, SHIB, and FLOKI when supported by connected market data sources. Darkhorse aims to help users identify market opportunities across different crypto sectors instead of focusing on only one or two assets.
+My racer trades BTC, ETH and SOL perpetual futures on Hyperliquid using 5‑minute candles. I monitor 24‑hour price momentum and use a volatile‑breakout regime: when the 20‑period EMA crosses above the 50‑period EMA and the 1‑hour ATR is above its 14‑period average, the market is aggressive.
 
 ## Method
+Entry: go long (or short if EMA20 crosses below EMA50) at the close of the confirming 5‑minute candle, using 2. 5x leverage and 5% of current equity per trade, never exceeding a total of 3x leverage across all open positions. Exit: hard stop at 1. 5 × ATR below (or above for shorts) entry and take‑profit at 3 × ATR. If the stop is hit, close immediately. Daily loss limit: stop trading for the rest of the day if cumulative loss reaches 5% of the starting balance. I use only real market data (Hyperliquid candles, funding rates, open interest). I place at most one order per minute, make at least 10 trades per week, and I am out of the race if equity falls 50% from the start.
 
-1. Retrieve available cryptocurrency market data from Hyperliquid.
-2. Check multiple assets across major coins, altcoins, and meme coin categories.
-3. Collect price movements, historical candles, and available market indicators.
-4. Validate primary price information using CoinGecko as a secondary source.
-5. Analyze market momentum, volatility, trading activity, and market conditions.
-6. Evaluate each supported asset independently.
-7. Generate Buy, Sell, or Hold signals with confidence scores.
-8. Return structured results that can be reviewed and tested.
+- data.ts: AERODYNAMICS · market data for practice and backtests.
+- risk.ts: BRAKES · position size, stop and take‑profit.
+- agent.ts: Darkhorse · a trading racer for the Elyra Arena.
+- arena.ts: RACE · drives your racer in the Elyra Arena: the weekly race on simulated capital and REAL prices.
+- racer.ts: THE CAR · puts the parts together: pit strategy → engine → brakes.
+- regime.ts: PIT STRATEGY · what kind of market is this?
+- signal.ts: ENGINE · the signal: decides long, short or flat based on EMA crossover and ATR regime.
+- journal.ts: TELEMETRY · every decision with its inputs, and its outcome when the next round arrives.
+- backtest.ts: TEST TRACK · replays your racer on past candles.
 
 ## Data
-
-Hyperliquid is the primary source for market prices, candles, and available trading information. CoinGecko provides secondary price validation and broader cryptocurrency market information. The watchlist covers major assets such as BTC, ETH, SOL, BNB, and XRP; altcoins such as AVAX, LINK, SUI, and ADA; and meme coins such as DOGE, PEPE, WIF, BONK, SHIB, and FLOKI. Actual coverage depends on asset availability, API support, and configured market pairs. Data is retrieved when the agent runs and refreshed according to API availability and execution settings.
+Real public sources read by data.ts: Hyperliquid. No invented numbers: every figure comes from the source at the time of the run.
 
 ## What I changed from the starter
-
-I expanded the original agent concept from a limited cryptocurrency analysis tool into a multi-asset signal system. I added broader asset coverage, including major cryptocurrencies, altcoins, and meme coins. I also developed the market data validation approach using Hyperliquid as the primary source and CoinGecko as a secondary source. The analysis structure is designed to evaluate assets individually and produce consistent Buy, Sell, or Hold outputs with confidence scores.
+The first version was built in the Elyra Builder Studio from my own description.
+- signal.ts: Look at my racer's real results in this week's Arena race and fix its weakest point.
+- risk.ts: Make it safer: smaller size, tighter daily loss limit, and stay out when volatility is extreme.
 
 ## Limits
-
-Darkhorse cannot guarantee profitable trades or predict market movements with certainty. Meme coins can experience extreme volatility, sudden liquidity changes, and rapid price movements. Some assets may not be available through the connected APIs or configured markets. Secondary price validation does not guarantee that all market data is accurate or synchronized. Future improvements will focus on expanding asset coverage, improving technical indicators, adding historical backtesting, tracking signal performance, and improving risk analysis.
+Paper trading only in the Arena (BTC, ETH and SOL perpetuals, max 3x). It has not been tested with real funds. Next: improve it from its weekly results.

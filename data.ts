@@ -1,111 +1,75 @@
 /*
- * DATA · where your agent's information comes from.
- * This implementation now fetches on‑chain data from two independent Sepolia JSON‑RPC endpoints.
- * The request string is expected to be a JSON object with at least an "address"
- * field (a checksummed hex string). Optionally a "blockTag" can be supplied
- * (e.g. "latest" or a hex block number). The function returns the balance in
- * wei from both sources, the block number used for the query, and a flag that
- * indicates whether the two balances differ by more than 2%.
+ * AERODYNAMICS · market data for practice and backtests.
+ * Candles, funding rates and open interest come from Hyperliquid's public API (no key needed).
  */
-
-export type Data = {
-  /** The original request string */
-  request: string;
-  /** The address whose balance was queried */
-  address: string;
-  /** Block tag used for the RPC call */
-  blockTag: string;
-  /** Balance in wei from the primary RPC (decimal string) */
-  balanceWeiPrimary: string;
-  /** Balance in wei from the secondary RPC (decimal string) */
-  balanceWeiSecondary: string;
-  /** True if the two balances differ by more than 2% */
-  discrepancy: boolean;
-  /** Block number (hex string) at which the balance was read */
-  blockNumber: string;
-  /** Timestamp of when the data was fetched */
-  fetchedAt: string;
-};
+import type { Candle, Snapshot } from "./racer.js";
 
 /**
- * Calls a JSON‑RPC endpoint with the given method.
- * The URL is taken from the provided environment variable.
+ * Fetch historical candles for an asset.
+ * @param asset   Coin name, e.g. "BTC"
+ * @param interval Candle interval, e.g. "5m", "4h"
+ * @param days    How many days back to request (default 120)
  */
-async function rpcCall(url: string, method: string, params: unknown[]): Promise<any> {
-  const body = { jsonrpc: "2.0", id: 1, method, params };
-  const resp = await fetch(url, {
+export async function candles(asset: string, interval = "4h", days = 120): Promise<Candle[]> {
+  const endTime = Date.now();
+  const startTime = endTime - days * 864e5;
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      type: "candleSnapshot",
+      req: { coin: asset, interval, startTime, endTime },
+    }),
   });
-  if (!resp.ok) {
-    throw new Error(`RPC request failed with status ${resp.status}`);
-  }
-  const json = await resp.json();
-  if (json.error) {
-    throw new Error(`RPC error: ${json.error.message}`);
-  }
-  return json.result;
+  if (!r.ok) throw new Error(`market data answered ${r.status}`);
+  const rows = (await r.json()) as { t: number; o: string; h: string; l: string; c: string; v: string }[];
+  return rows.map(x => ({ t: x.t, o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }));
 }
 
 /**
- * Helper to compute whether two numeric strings differ by more than `threshold`
- * (expressed as a fraction, e.g. 0.02 for 2%).
+ * Fetch the latest funding rate for an asset.
+ * Returns the most recent hourly funding entry.
  */
-function isDiscrepant(a: string, b: string, threshold: number): boolean {
-  const bigA = BigInt(a);
-  const bigB = BigInt(b);
-  if (bigA === 0n && bigB === 0n) return false;
-  const diff = bigA > bigB ? bigA - bigB : bigB - bigA;
-  const larger = bigA > bigB ? bigA : bigB;
-  // diff / larger > threshold ?
-  // Multiply to avoid floating point.
-  return diff * 100n > BigInt(Math.round(threshold * 100)) * larger;
+export async function fundingRate(asset: string): Promise<number> {
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "fundingHistory", coin: asset, startTime: Date.now() - 24 * 60 * 60 * 1000 }),
+  });
+  if (!r.ok) throw new Error(`funding data answered ${r.status}`);
+  const rows = (await r.json()) as { fundingRate: string }[];
+  if (rows.length === 0) throw new Error(`no funding data for ${asset}`);
+  // The API returns fundingRate as a string representing a decimal (e.g., "0.0001")
+  return +rows[rows.length - 1].fundingRate;
 }
 
 /**
- * Fetches the balance for a given address from two independent RPC endpoints.
- * The request string should be JSON, e.g. `{ "address": "0x...", "blockTag": "latest" }`.
+ * Fetch the current open interest for an asset.
  */
-export async function fetchData(request: string): Promise<Data> {
-  let parsed: { address: string; blockTag?: string };
-  try {
-    parsed = JSON.parse(request);
-  } catch (e) {
-    throw new Error("Request must be a JSON string with an \"address\" field");
-  }
-  const address = parsed.address?.toLowerCase();
-  if (!address || !/^0x[0-9a-f]{40}$/.test(address)) {
-    throw new Error("Invalid or missing Ethereum address in request");
-  }
-  const blockTag = parsed.blockTag ?? "latest";
+export async function openInterest(asset: string): Promise<number> {
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+  });
+  if (!r.ok) throw new Error(`meta data answered ${r.status}`);
+  const data = (await r.json()) as [
+    { universe: { name: string }[] },
+    { funding: number; openInterest: number; markPx: number; oraclePx: number; premium: number; dayNtlVlm: number; prevDayPx: number }[]
+  ];
+  const universe = data[0].universe;
+  const metrics = data[1];
+  const idx = universe.findIndex(u => u.name === asset);
+  if (idx === -1) throw new Error(`asset ${asset} not found in meta data`);
+  return metrics[idx].openInterest;
+}
 
-  const primaryUrl = process.env.RPC_URL;
-  const secondaryUrl = process.env.SECONDARY_RPC_URL;
-  if (!primaryUrl) {
-    throw new Error("RPC_URL not configured in environment");
-  }
-  if (!secondaryUrl) {
-    throw new Error("SECONDARY_RPC_URL not configured in environment");
-  }
-
-  // Get balances from both sources
-  const [balanceWeiPrimary, balanceWeiSecondary, blockNumber] = await Promise.all([
-    rpcCall(primaryUrl, "eth_getBalance", [address, blockTag]),
-    rpcCall(secondaryUrl, "eth_getBalance", [address, blockTag]),
-    rpcCall(primaryUrl, "eth_blockNumber", []),
-  ]);
-
-  const discrepancy = isDiscrepant(balanceWeiPrimary, balanceWeiSecondary, 0.02);
-
-  return {
-    request,
-    address,
-    blockTag,
-    balanceWeiPrimary,
-    balanceWeiSecondary,
-    discrepancy,
-    blockNumber,
-    fetchedAt: new Date().toISOString(),
-  };
+/**
+ * Build a full snapshot used by the racer: candles, latest funding rate and open interest.
+ */
+export async function snapshot(asset: string, interval = "4h"): Promise<Snapshot> {
+  const candlesData = await candles(asset, interval, 20);
+  const fund = await fundingRate(asset);
+  const oi = await openInterest(asset);
+  return { asset, interval, candles: candlesData.slice(-60), funding: fund, openInterest: oi };
 }
