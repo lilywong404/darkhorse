@@ -1,43 +1,88 @@
-# Drives this racer in the Elyra Arena from GitHub's servers (free on public repositories).
-# A GitHub job lasts up to 6 hours: this one restarts every 5 hours, so the racer keeps racing.
-# Needs one repository secret (Settings > Secrets and variables > Actions): AGENT_KEY, the racer's testnet-only key.
+
+# Darkhorse / Elyra Arena - resilient scheduled racer
 name: Elyra racer
+
 on:
   schedule:
     - cron: "17 */5 * * *"
   workflow_dispatch:
   push:
-    paths: [".elyra/launch"]
+    paths:
+      - ".elyra/launch"
+
 permissions:
   contents: write
+
 concurrency:
   group: elyra-agent
-  cancel-in-progress: true
+  cancel-in-progress: false
+
 jobs:
   race:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 285
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
         with:
-          node-version: 22
-      - name: Keep the schedule alive
+          node-version: 24
+
+      - name: Keep schedule alive
         run: |
-          # GitHub pauses scheduled runs after 60 days without activity: a tiny commit every 25 days keeps it running
-          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2160000 ]; then
-            mkdir -p .elyra && date -u +%FT%TZ > .elyra/heartbeat
+          LAST_COMMIT=$(git log -1 --format=%ct)
+
+          if [ $(( $(date +%s) - LAST_COMMIT )) -gt 2160000 ]; then
+            mkdir -p .elyra
+            date -u +%FT%TZ > .elyra/heartbeat
+
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add .elyra/heartbeat && git commit -m "Keep-alive" && git push || true
+
+            git add .elyra/heartbeat
+            git commit -m "Keep-alive"
+            git push
           fi
-      - run: npm install --no-audit --no-fund
-      - name: Check the key
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Check agent key
         env:
           AGENT_KEY: ${{ secrets.AGENT_KEY }}
         run: |
-          if [ -z "$AGENT_KEY" ]; then echo "::error title=Missing key::Add the AGENT_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
-      - name: Race
+          if [ -z "$AGENT_KEY" ]; then
+            echo "::error title=Missing key::Add AGENT_KEY in GitHub Actions secrets."
+            exit 1
+          fi
+
+          echo "Agent key detected."
+
+      - name: Validate TypeScript
+        run: npx tsc --noEmit
+
+      - name: Launch Darkhorse
         env:
           AGENT_KEY: ${{ secrets.AGENT_KEY }}
-        run: npx tsx arena.ts
+        run: |
+          echo "Starting Darkhorse Arena session..."
+
+          set +e
+          timeout --signal=TERM --kill-after=30s 4h40m npx tsx arena.ts
+          STATUS=$?
+          set -e
+
+          if [ "$STATUS" -eq 124 ]; then
+            echo "Session completed its scheduled runtime."
+            exit 0
+          fi
+
+          exit "$STATUS"
