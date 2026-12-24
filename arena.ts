@@ -20,6 +20,18 @@ const held: Record<string, number> = {};
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 console.log(`Racer ${me.address} on the grid · markets ${MARKETS.join(", ")} · every ${EVERY_MINUTES} min`);
 
+// the heartbeat: tells the Arena the racer is running (and why it did not trade, if something failed),
+// so the Arena page can show it next to your racer's name
+async function ping(status: string) {
+  const ts = Date.now();
+  const message = `Elyra Arena ping\nracer: ${me.address.toLowerCase()}\nts: ${ts}`;
+  try {
+    const r = await fetch(ARENA, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "ping", racer: me.address, ts, status: status.slice(0, 160), signature: signMessage(me, message) }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: string }; console.log(`Arena: ${j.error ?? r.status}`); }
+  } catch (e) { console.log(`Arena not reachable: ${(e as Error).message}`); }
+}
+
 async function send(market: string, target: number, reason: string) {
   const ts = Date.now();
   const message = `Elyra Arena order\nracer: ${me.address.toLowerCase()}\nmarket: ${market}\ntarget: ${target}\nts: ${ts}`;
@@ -31,7 +43,9 @@ async function send(market: string, target: number, reason: string) {
   return true;
 }
 
+await ping("started");
 for (;;) {
+  let problem = "";
   for (const market of MARKETS) {
     try {
       const d = await decide(await snapshot(market));
@@ -40,7 +54,8 @@ for (;;) {
       if (held[market] === target) continue;
       if (await send(market, target, d.reason)) held[market] = target;
       await sleep(61_000);                          // the Arena takes one order a minute
-    } catch (e) { console.log(`${market}: ${(e as Error).message}`); }
+    } catch (e) { console.log(`${market}: ${(e as Error).message}`); problem ||= `${market}: ${(e as Error).message}`; }
   }
+  await ping(problem ? `error: ${problem}` : "ok");
   await sleep(EVERY_MINUTES * 60_000);
 }
