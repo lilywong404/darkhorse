@@ -1,0 +1,705 @@
+{
+  "updatedAt": "2026-12-26T04:43:28.730Z",
+  "assets": [
+    {
+      "symbol": "BTC",
+      "coinGeckoId": "bitcoin",
+      "marketCap": 984570225886,
+      "volume24h": 27520762094,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "ETH",
+      "coinGeckoId": "ethereum",
+      "marketCap": 190473482095,
+      "volume24h": 8964270799,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "SOL",
+      "coinGeckoId": "solana",
+      "marketCap": 35643779873,
+      "volume24h": 2105056348,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "XRP",
+      "coinGeckoId": "ripple",
+      "marketCap": 51083334502,
+      "volume24h": 1056207523,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ZEC",
+      "coinGeckoId": "zcash",
+      "marketCap": 13586535767,
+      "volume24h": 657968381,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "HYPE",
+      "coinGeckoId": "hyperliquid",
+      "marketCap": 16130219907,
+      "volume24h": 499752479,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "DOGE",
+      "coinGeckoId": "dogecoin",
+      "marketCap": 7722228803,
+      "volume24h": 398434795,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "BNB",
+      "coinGeckoId": "binancecoin",
+      "marketCap": 60511042430,
+      "volume24h": 388106878,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "ADA",
+      "coinGeckoId": "cardano",
+      "marketCap": 4789651529,
+      "volume24h": 258480443,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ENA",
+      "coinGeckoId": "ethena",
+      "marketCap": 1731487235,
+      "volume24h": 221392232,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "TRX",
+      "coinGeckoId": "tron",
+      "marketCap": 27193013802,
+      "volume24h": 191828126,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "UNI",
+      "coinGeckoId": "uniswap",
+      "marketCap": 2644354416,
+      "volume24h": 180816934,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "NEAR",
+      "coinGeckoId": "near",
+      "marketCap": 2945343424,
+      "volume24h": 178096124,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "SUI",
+      "coinGeckoId": "sui",
+      "marketCap": 2395073966,
+      "volume24h": 177720481,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "LTC",
+      "coinGeckoId": "litecoin",
+      "marketCap": 3241180230,
+      "volume24h": 158976385,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "STRK",
+      "coinGeckoId": "starknet",
+      "marketCap": 500125295,
+      "volume24h": 145430750,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "LINK",
+      "coinGeckoId": "chainlink",
+      "marketCap": 6066659115,
+      "volume24h": 141769369,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "AAVE",
+      "coinGeckoId": "aave",
+      "marketCap": 1439998734,
+      "volume24h": 127957095,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "AVAX",
+      "coinGeckoId": "avalanche-2",
+      "marketCap": 2574567486,
+      "volume24h": 122550007,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "RUNE",
+      "coinGeckoId": "thorchain",
+      "marketCap": 158474521,
+      "volume24h": 102907163,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ARB",
+      "coinGeckoId": "arbitrum",
+      "marketCap": 764149884,
+      "volume24h": 97070834,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "XMR",
+      "coinGeckoId": "monero",
+      "marketCap": 7674300596,
+      "volume24h": 96091597,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "WLD",
+      "coinGeckoId": "worldcoin-wld",
+      "marketCap": 995027339,
+      "volume24h": 93401491,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "TAO",
+      "coinGeckoId": "bittensor",
+      "marketCap": 2007057056,
+      "volume24h": 85098412,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "XLM",
+      "coinGeckoId": "stellar",
+      "marketCap": 4134264933,
+      "volume24h": 81060288,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "PUMP",
+      "coinGeckoId": "pump-fun",
+      "marketCap": 1081875764,
+      "volume24h": 78208445,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "BCH",
+      "coinGeckoId": "bitcoin-cash",
+      "marketCap": 3695421425,
+      "volume24h": 68500517,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "INJ",
+      "coinGeckoId": "injective-protocol",
+      "marketCap": 519158296,
+      "volume24h": 61017274,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "ONDO",
+      "coinGeckoId": "ondo-finance",
+      "marketCap": 756695283,
+      "volume24h": 58792775,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "SUPER",
+      "coinGeckoId": "superfarm",
+      "marketCap": 65497498,
+      "volume24h": 51504242,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "TRUMP",
+      "coinGeckoId": "official-trump",
+      "marketCap": 279274056,
+      "volume24h": 50883352,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "DOT",
+      "coinGeckoId": "polkadot",
+      "marketCap": 935746284,
+      "volume24h": 48210312,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ALGO",
+      "coinGeckoId": "algorand",
+      "marketCap": 975693775,
+      "volume24h": 47086661,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "MOVE",
+      "coinGeckoId": "movement",
+      "marketCap": 26101507,
+      "volume24h": 45953584,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "AERO",
+      "coinGeckoId": "aero",
+      "marketCap": 327391788,
+      "volume24h": 44107540,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ASTER",
+      "coinGeckoId": "aster-2",
+      "marketCap": 1005679809,
+      "volume24h": 40172761,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "LIT",
+      "coinGeckoId": "lighter",
+      "marketCap": 644541465,
+      "volume24h": 36129439,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "VIRTUAL",
+      "coinGeckoId": "virtual-protocol",
+      "marketCap": 213163312,
+      "volume24h": 35679270,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "DASH",
+      "coinGeckoId": "dash",
+      "marketCap": 384458425,
+      "volume24h": 34501105,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "FIL",
+      "coinGeckoId": "filecoin",
+      "marketCap": 377048105,
+      "volume24h": 33914351,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "JUP",
+      "coinGeckoId": "jupiter-exchange-solana",
+      "marketCap": 669788887,
+      "volume24h": 33023302,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "FET",
+      "coinGeckoId": "fetch-ai",
+      "marketCap": 183460890,
+      "volume24h": 32607295,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "HBAR",
+      "coinGeckoId": "hedera-hashgraph",
+      "marketCap": 2065225146,
+      "volume24h": 31462959,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "PAXG",
+      "coinGeckoId": "pax-gold",
+      "marketCap": 1564606600,
+      "volume24h": 30741217,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "GRAM",
+      "coinGeckoId": "the-open-network",
+      "marketCap": 2115581507,
+      "volume24h": 28850197,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "PENDLE",
+      "coinGeckoId": "pendle",
+      "marketCap": 165238787,
+      "volume24h": 28451040,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "CRV",
+      "coinGeckoId": "curve-dao-token",
+      "marketCap": 219714551,
+      "volume24h": 27919117,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "CAKE",
+      "coinGeckoId": "pancakeswap-token",
+      "marketCap": 519730734,
+      "volume24h": 26568161,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ZRO",
+      "coinGeckoId": "layerzero",
+      "marketCap": 408233689,
+      "volume24h": 25899700,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "POL",
+      "coinGeckoId": "polygon-ecosystem-token",
+      "marketCap": 598533642,
+      "volume24h": 25308268,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "WIF",
+      "coinGeckoId": "dogwifcoin",
+      "marketCap": 113639797,
+      "volume24h": 24891272,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "XPL",
+      "coinGeckoId": "plasma",
+      "marketCap": 127889149,
+      "volume24h": 24352085,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "VVV",
+      "coinGeckoId": "venice-token",
+      "marketCap": 1619954931,
+      "volume24h": 23522730,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ME",
+      "coinGeckoId": "magic-eden",
+      "marketCap": 21092735,
+      "volume24h": 21943994,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "JTO",
+      "coinGeckoId": "jito-governance-token",
+      "marketCap": 95228554,
+      "volume24h": 21276374,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "SAND",
+      "coinGeckoId": "the-sandbox",
+      "marketCap": 84280035,
+      "volume24h": 21168207,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ICP",
+      "coinGeckoId": "internet-computer",
+      "marketCap": 800614625,
+      "volume24h": 21028518,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "MON",
+      "coinGeckoId": "monad",
+      "marketCap": 240099094,
+      "volume24h": 21024791,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "CC",
+      "coinGeckoId": "canton-network",
+      "marketCap": 3617474500,
+      "volume24h": 20991502,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "OP",
+      "coinGeckoId": "optimism",
+      "marketCap": 146743088,
+      "volume24h": 20494658,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "TIA",
+      "coinGeckoId": "celestia",
+      "marketCap": 246051724,
+      "volume24h": 19665321,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "GALA",
+      "coinGeckoId": "gala",
+      "marketCap": 46394560,
+      "volume24h": 18183037,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "WLFI",
+      "coinGeckoId": "world-liberty-financial",
+      "marketCap": 175387808,
+      "volume24h": 17147022,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ATOM",
+      "coinGeckoId": "cosmos",
+      "marketCap": 521216727,
+      "volume24h": 16404689,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "GRASS",
+      "coinGeckoId": "grass",
+      "marketCap": 225649465,
+      "volume24h": 16373890,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "S",
+      "coinGeckoId": "sonic-3",
+      "marketCap": 113890704,
+      "volume24h": 16348264,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ETC",
+      "coinGeckoId": "ethereum-classic",
+      "marketCap": 780840105,
+      "volume24h": 16250990,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "AXS",
+      "coinGeckoId": "axie-infinity",
+      "marketCap": 94895398,
+      "volume24h": 15990731,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "SEI",
+      "coinGeckoId": "sei-network",
+      "marketCap": 205693708,
+      "volume24h": 15721214,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "APT",
+      "coinGeckoId": "aptos",
+      "marketCap": 309817757,
+      "volume24h": 15486650,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "PENGU",
+      "coinGeckoId": "pudgy-penguins",
+      "marketCap": 192042249,
+      "volume24h": 14926105,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "RENDER",
+      "coinGeckoId": "render-token",
+      "marketCap": 573732738,
+      "volume24h": 14590536,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "ETHFI",
+      "coinGeckoId": "ether-fi",
+      "marketCap": 353541776,
+      "volume24h": 14478709,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "MORPHO",
+      "coinGeckoId": "morpho",
+      "marketCap": 1108051147,
+      "volume24h": 14102159,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "LDO",
+      "coinGeckoId": "lido-dao",
+      "marketCap": 179267679,
+      "volume24h": 12820697,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "PONS",
+      "coinGeckoId": "pons",
+      "marketCap": 88931746,
+      "volume24h": 11962417,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "SKY",
+      "coinGeckoId": "sky",
+      "marketCap": 995065039,
+      "volume24h": 11648180,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "FARTCOIN",
+      "coinGeckoId": "fartcoin",
+      "marketCap": 67046166,
+      "volume24h": 11194496,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "USELESS",
+      "coinGeckoId": "useless-3",
+      "marketCap": 128967603,
+      "volume24h": 10389320,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "MNT",
+      "coinGeckoId": "mantle",
+      "marketCap": 649283935,
+      "volume24h": 9095937,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ZORA",
+      "coinGeckoId": "zora",
+      "marketCap": 16777100,
+      "volume24h": 8937974,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "NIL",
+      "coinGeckoId": "nillion",
+      "marketCap": 19934373,
+      "volume24h": 8800474,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "LAYER",
+      "coinGeckoId": "solayer",
+      "marketCap": 7427596,
+      "volume24h": 8634515,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "BSV",
+      "coinGeckoId": "bitcoin-cash-sv",
+      "marketCap": 284040286,
+      "volume24h": 8348917,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "EIGEN",
+      "coinGeckoId": "eigenlayer",
+      "marketCap": 75594337,
+      "volume24h": 8225536,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "PYTH",
+      "coinGeckoId": "pyth-network",
+      "marketCap": 322490698,
+      "volume24h": 8175056,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "BIGTIME",
+      "coinGeckoId": "big-time",
+      "marketCap": 12523678,
+      "volume24h": 8046771,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "LINEA",
+      "coinGeckoId": "linea",
+      "marketCap": 39894867,
+      "volume24h": 7539206,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "MOODENG",
+      "coinGeckoId": "moo-deng",
+      "marketCap": 24128609,
+      "volume24h": 7494141,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "COMP",
+      "coinGeckoId": "compound-governance-token",
+      "marketCap": 101319399,
+      "volume24h": 7467030,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "MEME",
+      "coinGeckoId": "memecoin-2",
+      "marketCap": 24039784,
+      "volume24h": 7323209,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "HMSTR",
+      "coinGeckoId": "hamster-kombat",
+      "marketCap": 6653463,
+      "volume24h": 7022904,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "W",
+      "coinGeckoId": "wormhole",
+      "marketCap": 45659601,
+      "volume24h": 6860779,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "KAITO",
+      "coinGeckoId": "kaito",
+      "marketCap": 26840439,
+      "volume24h": 6824632,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "APE",
+      "coinGeckoId": "apecoin",
+      "marketCap": 50278171,
+      "volume24h": 6656446,
+      "addedAt": "2026-12-26T04:43:28.728Z"
+    },
+    {
+      "symbol": "ENS",
+      "coinGeckoId": "ethereum-name-service",
+      "marketCap": 124328112,
+      "volume24h": 6466994,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "BABY",
+      "coinGeckoId": "babylon",
+      "marketCap": 27117894,
+      "volume24h": 6450326,
+      "addedAt": "2026-12-26T04:43:28.730Z"
+    },
+    {
+      "symbol": "KAS",
+      "coinGeckoId": "kaspa",
+      "marketCap": 670192490,
+      "volume24h": 6046819,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "ORDI",
+      "coinGeckoId": "ordinals",
+      "marketCap": 46871454,
+      "volume24h": 6006772,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    },
+    {
+      "symbol": "NOT",
+      "coinGeckoId": "notcoin",
+      "marketCap": 29116230,
+      "volume24h": 5944305,
+      "addedAt": "2026-12-26T04:43:28.729Z"
+    }
+  ]
+}
