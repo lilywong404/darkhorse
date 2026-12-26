@@ -1,242 +1,177 @@
 
-import type { Candle, Snapshot } from "./racer.js";
-import type { Regime } from "./regime.js";
+import type { Snapshot } from "./racer.js";
 
-export type Signal = {
-  bias: "long" | "short" | "flat";
-  strength: number;
-  reason: string;
+export type Regime = {
+  trend: "bullish" | "bearish" | "neutral";
+  volatility: "high" | "normal" | "low" | "unknown";
+  aggressive: boolean;
+  ema20: number;
+  ema50: number;
+  atr: number;
 };
 
-const RSI_PERIOD = 14;
-const MIN_CANDLES = 100;
-const MIN_STRENGTH = 0.68;
+const EMA_FAST = 20;
+const EMA_SLOW = 50;
+const ATR_PERIOD = 14;
+const HISTORY_LIMIT = 200;
 
-function ema(values: number[], period: number): number {
+const VOLATILITY_HIGH = 1.5;
+const VOLATILITY_LOW = 0.7;
+
+function validCandles(snapshot: Snapshot): boolean {
+  return (
+    Array.isArray(snapshot.candles) &&
+    snapshot.candles.length >= 100 &&
+    snapshot.candles.every(c =>
+      Number.isFinite(c.t) &&
+      Number.isFinite(c.o) &&
+      Number.isFinite(c.h) &&
+      Number.isFinite(c.l) &&
+      Number.isFinite(c.c) &&
+      Number.isFinite(c.v) &&
+      c.o > 0 &&
+      c.h > 0 &&
+      c.l > 0 &&
+      c.c > 0 &&
+      c.h >= Math.max(c.o, c.c) &&
+      c.l <= Math.min(c.o, c.c) &&
+      c.h >= c.l &&
+      c.v >= 0
+    )
+  );
+}
+
+function calculateEma(values: number[], period: number): number {
   if (values.length < period) return 0;
 
   const multiplier = 2 / (period + 1);
 
   let result =
-    values.slice(0, period).reduce((a, b) => a + b, 0) /
+    values.slice(0, period).reduce((sum, value) => sum + value, 0) /
     period;
 
   for (let i = period; i < values.length; i++) {
-    result = (values[i] - result) * multiplier + result;
+    result =
+      (values[i] - result) * multiplier + result;
   }
 
   return result;
 }
 
-// Wilder RSI using smoothed average gains and losses.
-function wilderRsi(
-  values: number[],
-  period = RSI_PERIOD
-): number {
-  if (values.length <= period) return 50;
+function calculateTrueRanges(snapshot: Snapshot): number[] {
+  const candles = snapshot.candles;
+  const ranges: number[] = [];
 
-  let gains = 0;
-  let losses = 0;
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
 
-  for (let i = 1; i <= period; i++) {
-    const change = values[i] - values[i - 1];
+    const range = Math.max(
+      current.h - current.l,
+      Math.abs(current.h - previous.c),
+      Math.abs(current.l - previous.c)
+    );
 
-    if (change > 0) gains += change;
-    else losses -= change;
+    ranges.push(range);
   }
 
-  let averageGain = gains / period;
-  let averageLoss = losses / period;
+  return ranges;
+}
 
-  for (let i = period + 1; i < values.length; i++) {
-    const change = values[i] - values[i - 1];
+function calculateWilderAtr(ranges: number[]): number {
+  if (ranges.length < ATR_PERIOD) return 0;
 
-    const gain = Math.max(change, 0);
-    const loss = Math.max(-change, 0);
+  let atr =
+    ranges.slice(0, ATR_PERIOD).reduce((sum, value) => sum + value, 0) /
+    ATR_PERIOD;
 
-    averageGain =
-      (averageGain * (period - 1) + gain) / period;
-
-    averageLoss =
-      (averageLoss * (period - 1) + loss) / period;
+  for (let i = ATR_PERIOD; i < ranges.length; i++) {
+    atr =
+      (atr * (ATR_PERIOD - 1) + ranges[i]) /
+      ATR_PERIOD;
   }
 
-  if (averageLoss === 0) {
-    return averageGain === 0 ? 50 : 100;
-  }
-
-  const relativeStrength = averageGain / averageLoss;
-
-  return 100 - 100 / (1 + relativeStrength);
+  return atr;
 }
 
-function average(values: number[]): number {
-  if (values.length === 0) return 0;
-
-  return values.reduce((sum, value) => sum + value, 0) /
-    values.length;
-}
-
-function validMarketData(candles: Candle[]): boolean {
-  return candles.every(c =>
-    Number.isFinite(c.c) &&
-    Number.isFinite(c.h) &&
-    Number.isFinite(c.l) &&
-    Number.isFinite(c.v) &&
-    c.c > 0 &&
-    c.h >= c.l &&
-    c.v >= 0
-  );
-}
-
-function flat(reason: string): Signal {
+function unknownRegime(): Regime {
   return {
-    bias: "flat",
-    strength: 0,
-    reason
+    trend: "neutral",
+    volatility: "unknown",
+    aggressive: false,
+    ema20: 0,
+    ema50: 0,
+    atr: 0
   };
 }
 
-export function signal(
-  snapshot: Snapshot,
-  regime: Regime
-): Signal {
-  const candles = snapshot.candles;
+export function regimeOf(snapshot: Snapshot): Regime {
+  if (!validCandles(snapshot)) {
+    return unknownRegime();
+  }
+
+  const candles = snapshot.candles.slice(-HISTORY_LIMIT);
+  const closes = candles.map(c => c.c);
+
+  const ema20 = calculateEma(closes, EMA_FAST);
+  const ema50 = calculateEma(closes, EMA_SLOW);
+
+  const ranges = calculateTrueRanges({
+    ...snapshot,
+    candles
+  });
 
   if (
-    candles.length < MIN_CANDLES ||
-    !validMarketData(candles)
+    !Number.isFinite(ema20) ||
+    !Number.isFinite(ema50) ||
+    ema20 <= 0 ||
+    ema50 <= 0 ||
+    ranges.length < ATR_PERIOD * 2
   ) {
-    return flat("Insufficient or invalid market data.");
+    return unknownRegime();
   }
 
-  if (
-    !regime.aggressive ||
-    regime.trend === "neutral" ||
-    regime.atr <= 0
-  ) {
-    return flat("Market regime is not suitable for entry.");
+  const atr = calculateWilderAtr(ranges);
+
+  if (!Number.isFinite(atr) || atr <= 0) {
+    return unknownRegime();
   }
 
-  const history = candles.slice(-100);
-  const closes = history.map(c => c.c);
+  const recentRanges = ranges.slice(0, -ATR_PERIOD);
+  const previousAtr = calculateWilderAtr(recentRanges);
 
-  const currentPrice = closes.at(-1)!;
-  const previousPrice = closes.at(-2)!;
-
-  if (previousPrice <= 0) {
-    return flat("Invalid previous closing price.");
+  if (!Number.isFinite(previousAtr) || previousAtr <= 0) {
+    return unknownRegime();
   }
 
-  const currentEma20 = ema(closes, 20);
-  const currentEma50 = ema(closes, 50);
+  const ratio = atr / previousAtr;
 
-  const previousCloses = closes.slice(0, -1);
-  const previousEma20 = ema(previousCloses, 20);
-  const previousEma50 = ema(previousCloses, 50);
+  let volatility: Regime["volatility"] = "normal";
 
-  const currentRsi = wilderRsi(closes);
-
-  const momentum =
-    (currentPrice - previousPrice) / previousPrice;
-
-  const recentVolume = average(
-    history.slice(-5).map(c => c.v)
-  );
-
-  const baselineVolume = average(
-    history.slice(-25, -5).map(c => c.v)
-  );
-
-  const volumeRatio =
-    baselineVolume > 0
-      ? recentVolume / baselineVolume
-      : 0;
-
-  const volumeConfirmed = volumeRatio >= 1;
-
-  const bullishCross =
-    previousEma20 <= previousEma50 &&
-    currentEma20 > currentEma50;
-
-  const bearishCross =
-    previousEma20 >= previousEma50 &&
-    currentEma20 < currentEma50;
-
-  const trendSeparation =
-    Math.abs(currentEma20 - currentEma50) / currentPrice;
-
-  const bullish =
-    regime.trend === "bullish" &&
-    currentEma20 > currentEma50 &&
-    currentRsi >= 50 &&
-    currentRsi <= 68 &&
-    momentum > 0 &&
-    volumeConfirmed;
-
-  const bearish =
-    regime.trend === "bearish" &&
-    currentEma20 < currentEma50 &&
-    currentRsi >= 32 &&
-    currentRsi <= 50 &&
-    momentum < 0 &&
-    volumeConfirmed;
-
-  if (!bullish && !bearish) {
-    return flat(
-      `No complete entry confirmation. RSI ${currentRsi.toFixed(1)}, volume ratio ${volumeRatio.toFixed(2)}.`
-    );
+  if (ratio >= VOLATILITY_HIGH) {
+    volatility = "high";
+  } else if (ratio <= VOLATILITY_LOW) {
+    volatility = "low";
   }
 
-  const direction = bullish ? "long" : "short";
+  let trend: Regime["trend"] = "neutral";
 
-  const rsiScore = bullish
-    ? Math.min(1, Math.max(0, (currentRsi - 50) / 18))
-    : Math.min(1, Math.max(0, (50 - currentRsi) / 18));
-
-  const momentumScore = Math.min(
-    1,
-    Math.abs(momentum) / 0.005
-  );
-
-  const volumeScore = Math.min(
-    1,
-    Math.max(0, (volumeRatio - 1) / 1.5)
-  );
-
-  const trendScore = Math.min(
-    1,
-    trendSeparation / 0.01
-  );
-
-  const crossoverScore =
-    bullishCross || bearishCross ? 1 : 0;
-
-  const strength =
-    0.30 * rsiScore +
-    0.25 * momentumScore +
-    0.20 * volumeScore +
-    0.20 * trendScore +
-    0.05 * crossoverScore;
-
-  if (strength < MIN_STRENGTH) {
-    return {
-      bias: "flat",
-      strength,
-      reason:
-        `Signal rejected: strength ${strength.toFixed(2)} below threshold ${MIN_STRENGTH}.`
-    };
+  if (ema20 > ema50) {
+    trend = "bullish";
+  } else if (ema20 < ema50) {
+    trend = "bearish";
   }
+
+  const aggressive =
+    trend !== "neutral" &&
+    volatility === "normal";
 
   return {
-    bias: direction,
-    strength,
-    reason:
-      `${direction.toUpperCase()} confirmed. ` +
-      `RSI ${currentRsi.toFixed(1)}, ` +
-      `momentum ${(momentum * 100).toFixed(3)}%, ` +
-      `volume ratio ${volumeRatio.toFixed(2)}, ` +
-      `strength ${strength.toFixed(2)}` +
-      `${bullishCross || bearishCross ? ", EMA crossover detected" : ""}.`
+    trend,
+    volatility,
+    aggressive,
+    ema20,
+    ema50,
+    atr
   };
 }
