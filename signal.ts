@@ -1,90 +1,148 @@
-/*
- * ENGINE · the signal: decides long, short or flat based on EMA crossover and ATR regime.
- * The strategy follows the member description:
- *   • Aggressive regime when EMA20 > EMA50 AND 1‑hour ATR > its 14‑period average.
- *   • In aggressive regime, a long bias if EMA20 crosses above EMA50, short if it crosses below.
- *   • In non‑aggressive regime, stay flat.
- * The function returns a Signal with a bias, a strength (0‑1) and a human‑readable reason.
- */
-import type { Snapshot } from "./racer.js";
+
+import type { Candle, Snapshot } from "./racer.js";
 import type { Regime } from "./regime.js";
 
-export type Signal = { bias: "long" | "short" | "flat"; strength: number; reason: string };
+export type Signal = {
+  bias: "long" | "short" | "flat";
+  strength: number;
+  reason: string;
+};
 
-// Helper: exponential moving average
 function ema(values: number[], period: number): number {
-  const k = 2 / (period + 1);
-  let emaPrev = values[0];
-  for (let i = 1; i < values.length; i++) {
-    emaPrev = values[i] * k + emaPrev * (1 - k);
+  if (values.length < period) return 0;
+
+  const multiplier = 2 / (period + 1);
+  let result =
+    values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+
+  for (const value of values.slice(period)) {
+    result = (value - result) * multiplier + result;
   }
-  return emaPrev;
+
+  return result;
 }
 
-// Helper: average true range over a period
-function atr(candles: { h: number; l: number; c: number }[], period: number): number {
-  if (candles.length < period + 1) return 0;
-  const trs: number[] = [];
-  for (let i = 1; i < candles.length; i++) {
-    const high = candles[i].h;
-    const low = candles[i].l;
-    const prevClose = candles[i - 1].c;
-    const tr = Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
-    trs.push(tr);
+function rsi(values: number[], period = 14): number {
+  if (values.length <= period) return 50;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = values.length - period; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+
+    if (change > 0) gains += change;
+    else losses -= change;
   }
-  const sum = trs.slice(-period).reduce((a, b) => a + b, 0);
-  return sum / period;
+
+  if (losses === 0) return gains === 0 ? 50 : 100;
+
+  const relativeStrength = gains / losses;
+  return 100 - 100 / (1 + relativeStrength);
 }
 
-/**
- * Generate a trading signal from a market snapshot and the current regime.
- * @param snap   Market snapshot containing candles.
- * @param regime Regime object returned by regimeOf (contains aggressive flag).
- * @returns Signal with bias, strength and explanatory reason.
- */
-export function signal(snap: Snapshot, regime: Regime): Signal {
-  const closes = snap.candles.map(c => c.c);
+function averageVolume(candles: Candle[]): number {
+  const values = candles.map(c => c.v);
+  return values.reduce((a, b) => a + b, 0) / values.length;
+}
 
-  // Need at least 50 candles for EMA50 and 15 for ATR14
-  if (closes.length < 50) {
-    return { bias: "flat", strength: 0, reason: "Not enough data for EMA calculations." };
+export function signal(
+  snapshot: Snapshot,
+  regime: Regime
+): Signal {
+  const candles = snapshot.candles;
+  const closes = candles.map(c => c.c);
+
+  if (
+    candles.length < 65 ||
+    closes.some(v => !Number.isFinite(v) || v <= 0)
+  ) {
+    return {
+      bias: "flat",
+      strength: 0,
+      reason: "Insufficient or invalid market data."
+    };
   }
-
-  const ema20 = ema(closes.slice(-20), 20);
-  const ema50 = ema(closes.slice(-50), 50);
-
-  // Determine crossover direction based on previous candle EMA values
-  const prevCloses = closes.slice(0, -1);
-  const prevEma20 = ema(prevCloses.slice(-20), 20);
-  const prevEma50 = ema(prevCloses.slice(-50), 50);
-
-  const crossedUp = prevEma20 <= prevEma50 && ema20 > ema50;
-  const crossedDown = prevEma20 >= prevEma50 && ema20 < ema50;
-
-  // Compute ATR strength factor (0‑1) based on how far ATR is above its 14‑period average
-  const atr14 = atr(snap.candles, 14);
-  const atrAvg = atr14; // using same period as average, could be refined later
-  const atrFactor = atrAvg > 0 ? Math.min(atr14 / atrAvg, 1) : 0; // will be 1 when equal
 
   if (!regime.aggressive) {
-    return { bias: "flat", strength: 0, reason: "Regime not aggressive – no entry signal." };
+    return {
+      bias: "flat",
+      strength: 0,
+      reason: "Market regime is not suitable for an aggressive entry."
+    };
   }
 
-  if (crossedUp) {
+  const currentPrice = closes[closes.length - 1];
+  const previousPrice = closes[closes.length - 2];
+
+  const currentEma20 = ema(closes.slice(-80), 20);
+  const currentEma50 = ema(closes.slice(-80), 50);
+
+  const previousEma20 = ema(closes.slice(-81, -1), 20);
+  const previousEma50 = ema(closes.slice(-81, -1), 50);
+
+  const currentRsi = rsi(closes);
+  const momentum = (currentPrice - previousPrice) / previousPrice;
+
+  const recentVolume = averageVolume(candles.slice(-5));
+  const baselineVolume = averageVolume(candles.slice(-25, -5));
+
+  const volumeConfirmed =
+    baselineVolume > 0 && recentVolume >= baselineVolume;
+
+  const bullishCross =
+    previousEma20 <= previousEma50 &&
+    currentEma20 > currentEma50;
+
+  const bearishCross =
+    previousEma20 >= previousEma50 &&
+    currentEma20 < currentEma50;
+
+  const bullish =
+    regime.trend === "bullish" &&
+    currentEma20 > currentEma50 &&
+    currentRsi >= 50 &&
+    currentRsi < 70 &&
+    momentum > 0 &&
+    volumeConfirmed;
+
+  const bearish =
+    regime.trend === "bearish" &&
+    currentEma20 < currentEma50 &&
+    currentRsi <= 50 &&
+    currentRsi > 30 &&
+    momentum < 0 &&
+    volumeConfirmed;
+
+  if (bullish) {
+    const strength =
+      0.4 +
+      (currentRsi - 50) / 100 +
+      (volumeConfirmed ? 0.1 : 0);
+
     return {
       bias: "long",
-      strength: atrFactor,
-      reason: `EMA20 crossed above EMA50 in aggressive regime. ATR factor ${atrFactor.toFixed(2)}.`
-    };
-  }
-  if (crossedDown) {
-    return {
-      bias: "short",
-      strength: atrFactor,
-      reason: `EMA20 crossed below EMA50 in aggressive regime. ATR factor ${atrFactor.toFixed(2)}.`
+      strength: Math.min(1, strength),
+      reason: `Bullish trend confirmed. RSI ${currentRsi.toFixed(1)}, positive momentum, volume confirmed${bullishCross ? ", EMA crossover detected" : ""}.`
     };
   }
 
-  // No crossover this candle, stay flat but note the regime is aggressive
-  return { bias: "flat", strength: 0, reason: "Aggressive regime but no EMA crossover this candle." };
+  if (bearish) {
+    const strength =
+      0.4 +
+      (50 - currentRsi) / 100 +
+      (volumeConfirmed ? 0.1 : 0);
+
+    return {
+      bias: "short",
+      strength: Math.min(1, strength),
+      reason: `Bearish trend confirmed. RSI ${currentRsi.toFixed(1)}, negative momentum, volume confirmed${bearishCross ? ", EMA crossover detected" : ""}.`
+    };
+  }
+
+  return {
+    bias: "flat",
+    strength: 0,
+    reason: `No complete entry confirmation. RSI ${currentRsi.toFixed(1)}, volume ${volumeConfirmed ? "confirmed" : "weak"}.`
+  };
 }
