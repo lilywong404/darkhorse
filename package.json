@@ -1,9 +1,23 @@
-"scripts": {
-  "start": "tsx --env-file=.env agent.ts",
-  "race": "tsx --env-file=.env arena.ts",
-  "practice": "tsx practice.ts",
-  "backtest": "tsx backtest.ts",
-  "typecheck": "tsc --noEmit",
-  "scan": "tsx scanner.ts",
-  "discover": "tsx discover.ts"
+{
+  "name": "darkhorse",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx --env-file=.env agent.ts",
+    "race": "tsx --env-file=.env arena.ts",
+    "practice": "tsx practice.ts",
+    "backtest": "tsx backtest.ts",
+    "typecheck": "tsc --noEmit",
+    "scan": "tsx scanner.ts",
+    "discover": "tsx discover.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
 }
