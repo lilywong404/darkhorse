@@ -2,23 +2,27 @@
 import type { Snapshot } from "./racer.js";
 import type { Signal } from "./signal.js";
 
-const RISK_PER_TRADE = 0.01;
+const RISK_PER_TRADE = 0.005;
 const MAX_LEVERAGE = 2.5;
 const MAX_NOTIONAL_EQUITY = 0.5;
 const STOP_ATR_MULTIPLIER = 2;
 const TAKE_REWARD_RATIO = 2;
+const ATR_PERIOD = 14;
+const MIN_STRENGTH = 0.68;
 
 export type RiskResult = {
   size: number;
   stop: number;
   take: number;
+  riskAmount: number;
+  notional: number;
   reason: string;
 };
 
-function calculateAtr(snapshot: Snapshot, period = 14): number {
+function calculateAtr(snapshot: Snapshot): number {
   const candles = snapshot.candles;
 
-  if (candles.length <= period) return 0;
+  if (candles.length <= ATR_PERIOD) return 0;
 
   const ranges: number[] = [];
 
@@ -35,23 +39,45 @@ function calculateAtr(snapshot: Snapshot, period = 14): number {
     );
   }
 
-  const recent = ranges.slice(-period);
+  if (ranges.length < ATR_PERIOD) return 0;
 
-  return recent.reduce((sum, value) => sum + value, 0) /
-    recent.length;
+  let atr =
+    ranges.slice(0, ATR_PERIOD).reduce((a, b) => a + b, 0) /
+    ATR_PERIOD;
+
+  for (let i = ATR_PERIOD; i < ranges.length; i++) {
+    atr =
+      (atr * (ATR_PERIOD - 1) + ranges[i]) /
+      ATR_PERIOD;
+  }
+
+  return atr;
+}
+
+function rejected(price: number, reason: string): RiskResult {
+  return {
+    size: 0,
+    stop: price,
+    take: price,
+    riskAmount: 0,
+    notional: 0,
+    reason
+  };
 }
 
 export function sizeAndStops(
   snapshot: Snapshot,
-  signal: Signal
+  signal: Signal,
+  currentEquity?: number
 ): RiskResult {
   const price = snapshot.candles.at(-1)?.c ?? 0;
   const atr = calculateAtr(snapshot);
 
-  const equity = Number(process.env.START_EQUITY);
+  const equity =
+    currentEquity ?? Number(process.env.START_EQUITY);
 
   if (!Number.isFinite(equity) || equity <= 0) {
-    throw new Error("START_EQUITY must be a positive number.");
+    throw new Error("Equity must be a positive finite number.");
   }
 
   if (
@@ -61,17 +87,28 @@ export function sizeAndStops(
     !Number.isFinite(atr) ||
     atr <= 0
   ) {
-    return {
-      size: 0,
-      stop: price,
-      take: price,
-      reason: "No position: invalid data or no confirmed signal."
-    };
+    return rejected(price, "No position: invalid data or flat signal.");
+  }
+
+  if (
+    !Number.isFinite(signal.strength) ||
+    signal.strength < MIN_STRENGTH ||
+    signal.strength > 1
+  ) {
+    return rejected(price, "Signal strength outside approved limits.");
   }
 
   const stopDistance = atr * STOP_ATR_MULTIPLIER;
 
-  const riskBudget = equity * RISK_PER_TRADE;
+  if (!Number.isFinite(stopDistance) || stopDistance <= 0) {
+    return rejected(price, "Invalid stop distance.");
+  }
+
+  // Stronger signals may use more of the risk budget.
+  const effectiveRisk =
+    RISK_PER_TRADE * signal.strength;
+
+  const riskBudget = equity * effectiveRisk;
   const sizeByRisk = riskBudget / stopDistance;
 
   const maxNotional = equity * MAX_NOTIONAL_EQUITY;
@@ -87,12 +124,7 @@ export function sizeAndStops(
   );
 
   if (!Number.isFinite(size) || size <= 0) {
-    return {
-      size: 0,
-      stop: price,
-      take: price,
-      reason: "Position rejected by risk limits."
-    };
+    return rejected(price, "Position rejected by risk limits.");
   }
 
   const stop =
@@ -100,17 +132,37 @@ export function sizeAndStops(
       ? price - stopDistance
       : price + stopDistance;
 
-  const takeDistance = stopDistance * TAKE_REWARD_RATIO;
+  const takeDistance =
+    stopDistance * TAKE_REWARD_RATIO;
 
   const take =
     signal.bias === "long"
       ? price + takeDistance
       : price - takeDistance;
 
+  if (
+    !Number.isFinite(stop) ||
+    !Number.isFinite(take) ||
+    stop <= 0 ||
+    take <= 0
+  ) {
+    return rejected(price, "Invalid stop-loss or take-profit price.");
+  }
+
+  const notional = size * price;
+  const actualRisk = size * stopDistance;
+
   return {
     size,
     stop,
     take,
-    reason: `Risk ${(RISK_PER_TRADE * 100).toFixed(1)}%, exposure capped at ${(MAX_NOTIONAL_EQUITY * 100).toFixed(0)}% equity, leverage limit ${MAX_LEVERAGE}x.`
+    riskAmount: actualRisk,
+    notional,
+    reason:
+      `Risk budget ${(effectiveRisk * 100).toFixed(3)}% of equity, ` +
+      `signal strength ${signal.strength.toFixed(2)}, ` +
+      `exposure ${(notional / equity * 100).toFixed(1)}%, ` +
+      `stop ${STOP_ATR_MULTIPLIER} ATR, ` +
+      `reward/risk ${TAKE_REWARD_RATIO}:1.`
   };
 }
