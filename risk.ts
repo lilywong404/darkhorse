@@ -1,114 +1,116 @@
-/*
- * BRAKES · position size, stop and take‑profit.
- * Implements risk based on volatility (ATR) so each trade risks a smaller
- * share of capital, enforces a tighter daily loss limit, and avoids trading
- * when volatility is extreme.
- */
+
 import type { Snapshot } from "./racer.js";
 import type { Signal } from "./signal.js";
 
-// ----- configuration -------------------------------------------------------
-// risk per trade as a fraction of equity (2 % – tighter than before)
-const RISK_FRACTION = 0.02;
-// leverage to apply to each position (2.5× as described)
-const LEVERAGE = 2.5;
-// daily loss limit as a fraction of starting equity (2 % – tighter)
-const DAILY_LOSS_LIMIT = 0.02;
-// maximum allowed ATR as a fraction of the current price; if exceeded we stay flat
-const MAX_ATR_RATIO = 0.05; // 5 % of price
+const RISK_PER_TRADE = 0.01;
+const MAX_LEVERAGE = 2.5;
+const MAX_NOTIONAL_EQUITY = 0.5;
+const STOP_ATR_MULTIPLIER = 2;
+const TAKE_REWARD_RATIO = 2;
 
-// ----- module state --------------------------------------------------------
-let dayStart = 0; // timestamp (ms) of the current day
-let cumulativeLoss = 0; // loss accumulated today (positive number)
-
-/**
- * Reset the daily loss counter when a new UTC day starts.
- */
-function maybeResetDay(now: number) {
-  const utcDay = Math.floor(now / 86_400_000);
-  if (utcDay !== Math.floor(dayStart / 86_400_000)) {
-    dayStart = now;
-    cumulativeLoss = 0;
-  }
-}
-
-/**
- * Compute the Average True Range (ATR) over the last `period` candles.
- * The snapshot is expected to contain 5‑minute candles; we therefore use a
- * larger period to approximate a 1‑hour ATR (12 candles per hour).
- */
-function atr(candles: Snapshot["candles"], period: number): number {
-  if (candles.length < period + 1) throw new Error("not enough candles for ATR");
-  let sum = 0;
-  for (let i = candles.length - period; i < candles.length; i++) {
-    const cur = candles[i];
-    const prev = candles[i - 1];
-    const tr1 = cur.h - cur.l;
-    const tr2 = Math.abs(cur.h - prev.c);
-    const tr3 = Math.abs(cur.l - prev.c);
-    const tr = Math.max(tr1, tr2, tr3);
-    sum += tr;
-  }
-  return sum / period;
-}
-
-/**
- * Update the daily loss tracker. Called by the risk module when a trade
- * would cause the loss limit to be breached.
- */
-export function recordLoss(lossUsd: number, now: number = Date.now()): void {
-  maybeResetDay(now);
-  cumulativeLoss += lossUsd;
-}
-
-/**
- * Main exported helper.
- * @param snap market snapshot containing candles and (optionally) equity.
- * @param sig trading signal (bias "long" or "short").
- * @returns size (in contract units), stop price and take‑profit price.
- *          If the daily loss limit is already hit, volatility is extreme,
- *          or the limit would be breached, returns a flat decision.
- */
-export function sizeAndStops(
-  snap: Snapshot,
-  sig: Signal
-): {
+export type RiskResult = {
   size: number;
-  stop: number | null;
-  take: number | null;
-} {
-  // ----- equity -----------------------------------------------------------
-  const equityStr = process.env.START_EQUITY;
-  if (!equityStr) throw new Error("START_EQUITY is not configured in .env");
-  const equity = Number(equityStr);
-  if (!isFinite(equity) || equity <= 0) throw new Error("START_EQUITY must be a positive number");
+  stop: number;
+  take: number;
+  reason: string;
+};
 
-  // ----- daily loss limit -------------------------------------------------
-  maybeResetDay(Date.now());
-  if (cumulativeLoss >= equity * DAILY_LOSS_LIMIT) {
-    // Daily loss limit reached – stay flat.
-    return { size: 0, stop: null, take: null };
+function calculateAtr(snapshot: Snapshot, period = 14): number {
+  const candles = snapshot.candles;
+
+  if (candles.length <= period) return 0;
+
+  const ranges: number[] = [];
+
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    ranges.push(
+      Math.max(
+        current.h - current.l,
+        Math.abs(current.h - previous.c),
+        Math.abs(current.l - previous.c)
+      )
+    );
   }
 
-  // ----- volatility (ATR) -------------------------------------------------
-  const ATR_PERIOD = 14 * 12; // 14 hourly periods expressed in 5‑minute candles
-  const atrValue = atr(snap.candles, ATR_PERIOD);
-  const entry = snap.candles[snap.candles.length - 1].c;
+  const recent = ranges.slice(-period);
 
-  // If volatility is extreme, stay out of the market.
-  if (atrValue > entry * MAX_ATR_RATIO) {
-    return { size: 0, stop: null, take: null };
+  return recent.reduce((sum, value) => sum + value, 0) /
+    recent.length;
+}
+
+export function sizeAndStops(
+  snapshot: Snapshot,
+  signal: Signal
+): RiskResult {
+  const price = snapshot.candles.at(-1)?.c ?? 0;
+  const atr = calculateAtr(snapshot);
+
+  const equity = Number(process.env.START_EQUITY);
+
+  if (!Number.isFinite(equity) || equity <= 0) {
+    throw new Error("START_EQUITY must be a positive number.");
   }
 
-  // ----- price levels ------------------------------------------------------
-  const dir = sig.bias === "long" ? 1 : -1;
-  const stop = entry - dir * atrValue; // 1×ATR stop
-  const take = entry + dir * 3 * atrValue; // 3×ATR take‑profit
+  if (
+    signal.bias === "flat" ||
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    !Number.isFinite(atr) ||
+    atr <= 0
+  ) {
+    return {
+      size: 0,
+      stop: price,
+      take: price,
+      reason: "No position: invalid data or no confirmed signal."
+    };
+  }
 
-  // ----- position size -----------------------------------------------------
-  const riskPerTrade = equity * RISK_FRACTION;
-  const priceRisk = Math.abs(entry - stop);
-  const size = (riskPerTrade * LEVERAGE) / priceRisk;
+  const stopDistance = atr * STOP_ATR_MULTIPLIER;
 
-  return { size, stop, take };
+  const riskBudget = equity * RISK_PER_TRADE;
+  const sizeByRisk = riskBudget / stopDistance;
+
+  const maxNotional = equity * MAX_NOTIONAL_EQUITY;
+  const sizeByExposure = maxNotional / price;
+
+  const maxLeverageNotional = equity * MAX_LEVERAGE;
+  const sizeByLeverage = maxLeverageNotional / price;
+
+  const size = Math.min(
+    sizeByRisk,
+    sizeByExposure,
+    sizeByLeverage
+  );
+
+  if (!Number.isFinite(size) || size <= 0) {
+    return {
+      size: 0,
+      stop: price,
+      take: price,
+      reason: "Position rejected by risk limits."
+    };
+  }
+
+  const stop =
+    signal.bias === "long"
+      ? price - stopDistance
+      : price + stopDistance;
+
+  const takeDistance = stopDistance * TAKE_REWARD_RATIO;
+
+  const take =
+    signal.bias === "long"
+      ? price + takeDistance
+      : price - takeDistance;
+
+  return {
+    size,
+    stop,
+    take,
+    reason: `Risk ${(RISK_PER_TRADE * 100).toFixed(1)}%, exposure capped at ${(MAX_NOTIONAL_EQUITY * 100).toFixed(0)}% equity, leverage limit ${MAX_LEVERAGE}x.`
+  };
 }
