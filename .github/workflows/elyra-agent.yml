@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: darkhorse-practice
@@ -46,7 +46,19 @@ jobs:
       - name: Run multi-asset scanner
         run: npm run scan
       - name: Run asset discovery
-        run: npm run discover -- --force
+        run: npm run discover
+        
+      - name: Save updated watchlist
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add watchlist.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Darkhorse asset watchlist"
+            git push
+          else
+            echo "Watchlist unchanged. No commit needed."
+          fi
 
       - name: Save practice results
         if: always()
