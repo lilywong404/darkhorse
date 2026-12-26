@@ -1,11 +1,9 @@
 
-import { appendFile, mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { appendFile } from "node:fs/promises";
 import type { Decision, Snapshot } from "./racer.js";
 
-const JOURNAL_FILE = process.env.JOURNAL_FILE ?? "journal.jsonl";
-
-export type JournalEntry = {
+type JournalEntry = {
+  schemaVersion: 2;
   id: string;
   at: string;
   asset: string;
@@ -17,47 +15,60 @@ export type JournalEntry = {
   stop: number | null;
   take: number | null;
   reason: string;
-  funding: number | null;
-  openInterest: number | null;
 };
 
 export async function record(
-  snapshot: Snapshot,
+  snap: Snapshot,
   decision: Decision
-): Promise<JournalEntry> {
-  const latest = snapshot.candles.at(-1);
+): Promise<void> {
+  const lastCandle = snap.candles.at(-1);
 
-  if (!latest || !Number.isFinite(latest.c) || latest.c <= 0) {
-    throw new Error("Cannot journal a snapshot without a valid price.");
+  if (!lastCandle) {
+    throw new Error(`Cannot journal ${snap.asset}: no candle data.`);
   }
 
+  if (
+    !Number.isFinite(lastCandle.c) ||
+    lastCandle.c <= 0 ||
+    !Number.isFinite(lastCandle.t)
+  ) {
+    throw new Error(`Invalid latest candle for ${snap.asset}.`);
+  }
+
+  if (
+    !Number.isFinite(decision.size) ||
+    decision.size < 0
+  ) {
+    throw new Error(`Invalid position size for ${snap.asset}.`);
+  }
+
+  const now = new Date();
+
+  const asset = snap.asset.toUpperCase();
+  const interval = snap.interval;
+
   const entry: JournalEntry = {
-    id: `${snapshot.asset}-${snapshot.interval}-${latest.t}-${Date.now()}`,
-    at: new Date().toISOString(),
-    asset: snapshot.asset.toUpperCase(),
-    interval: snapshot.interval,
-    candleTime: latest.t,
-    price: latest.c,
+    schemaVersion: 2,
+    id: `${asset}-${interval}-${lastCandle.t}-${now.getTime()}`,
+    at: now.toISOString(),
+    asset,
+    interval,
+    candleTime: lastCandle.t,
+    price: lastCandle.c,
     action: decision.action,
     size: decision.size,
     stop: decision.stop,
     take: decision.take,
-    reason: decision.reason,
-    funding: snapshot.funding ?? null,
-    openInterest: snapshot.openInterest ?? null
+    reason: decision.reason
   };
 
-  await mkdir(dirname(JOURNAL_FILE), { recursive: true }).catch(error => {
-    if (JOURNAL_FILE.includes("/") || JOURNAL_FILE.includes("\\")) {
-      throw error;
-    }
-  });
+  const file = process.env.JOURNAL_FILE || "journal.jsonl";
 
   await appendFile(
-    JOURNAL_FILE,
+    file,
     JSON.stringify(entry) + "\n",
     { encoding: "utf8" }
   );
 
-  return entry;
+  console.log(`Journal saved: ${entry.id}`);
 }
