@@ -45,6 +45,8 @@ jobs:
         
       - name: Run multi-asset scanner
         run: npm run scan
+      - name: Run asset discovery
+        run: npm run discover -- --force
 
       - name: Save practice results
         if: always()
