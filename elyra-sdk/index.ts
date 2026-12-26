@@ -279,12 +279,27 @@ export class ElyraAgent {
   /** true if this wallet owns agent `agentId` on the current registry (false after a redeploy of the protocol) */
   async owns(agentId: number): Promise<boolean> {
   const result = await call(
-    this.rpcUrl,
-    this.contracts.registry,
+    this.net.rpc,
+    this.net.registry,
     encodeCall("ownerOf(uint256)", [
       { t: "uint256", v: agentId }
     ])
   );
+
+  const ws = words(result);
+
+  if (!ws.length) {
+    throw new Error("Unable to read agent owner.");
+  }
+
+  const owner =
+    "0x" +
+    (ws[0] & ((BigInt(1) << BigInt(160)) - BigInt(1)))
+      .toString(16)
+      .padStart(40, "0");
+
+  return owner.toLowerCase() === this.me.address.toLowerCase();
+}
 
   const ws = words(result);
 
