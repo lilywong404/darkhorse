@@ -6,13 +6,10 @@ import { record } from "./journal.js";
 const ASSETS = ["BTC", "ETH", "SOL"];
 const INTERVAL = "4h";
 
-process.env.START_EQUITY ??= "10000";
-
 async function main(): Promise<void> {
   console.log("DARKHORSE 2.0 — MULTI-ASSET SCANNER");
   console.log("Mode: PRACTICE ONLY");
-  console.log("Execution: DISABLED");
-  console.log("");
+  console.log("Execution: DISABLED\n");
 
   let successful = 0;
   let failed = 0;
@@ -23,8 +20,8 @@ async function main(): Promise<void> {
     try {
       const market = await snapshot(asset, INTERVAL);
       const decision = await decide(market);
-      const entry = await record(market, decision);
 
+      await record(market, decision);
       successful++;
 
       console.log({
@@ -35,12 +32,10 @@ async function main(): Promise<void> {
         size: decision.size,
         stop: decision.stop,
         take: decision.take,
-        reason: decision.reason,
-        journal: entry.id
+        reason: decision.reason
       });
     } catch (error) {
       failed++;
-
       console.error(
         `${asset} scan failed:`,
         error instanceof Error ? error.message : error
@@ -48,11 +43,14 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log("");
-  console.log("SCAN SUMMARY");
+  console.log("\nSCAN SUMMARY");
   console.log(`Successful: ${successful}`);
   console.log(`Failed: ${failed}`);
   console.log("No live orders were sent.");
+
+  if (successful === 0) {
+    throw new Error("All asset scans failed.");
+  }
 }
 
 main().catch(error => {
