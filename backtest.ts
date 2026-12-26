@@ -16,16 +16,18 @@ async function main(): Promise<void> {
 
   process.env.START_EQUITY = String(INITIAL_EQUITY);
 
-  const asset = (process.argv[2] ?? "BTC").toUpperCase();
+  const asset = (process.argv[2] ?? "BTC").trim().toUpperCase();
   const interval = process.argv[3] ?? "4h";
 
-  console.log(`Darkhorse 2.0 Backtest: ${asset} ${interval}`);
+  console.log("DARKHORSE 2.0 — HISTORICAL BACKTEST");
+  console.log(`Asset: ${asset}`);
+  console.log(`Timeframe: ${interval}`);
   console.log("Execution: SIMULATION ONLY");
 
   const history = await candles(asset, interval, 180);
 
   if (history.length < MIN_HISTORY + 1) {
-    throw new Error("Not enough historical candles for backtesting.");
+    throw new Error("Not enough historical candles.");
   }
 
   let equity = INITIAL_EQUITY;
@@ -34,8 +36,8 @@ async function main(): Promise<void> {
   let maxDrawdown = 0;
   let profitableBars = 0;
   let losingBars = 0;
-  let trades = 0;
-  let totalFees = 0;
+  let rebalances = 0;
+  let totalCosts = 0;
 
   for (let i = MIN_HISTORY; i < history.length - 1; i++) {
     const current = history[i];
@@ -47,24 +49,13 @@ async function main(): Promise<void> {
       candles: history.slice(0, i + 1)
     };
 
-    // Apply the existing position's next-candle price movement.
-    const priceChange = next.c - current.c;
-    const grossPnl = position * priceChange;
-
-    equity += grossPnl;
-
-    if (grossPnl > 0) profitableBars++;
-    else if (grossPnl < 0) losingBars++;
-
-    // Generate a decision using only data available at this candle.
     const decision = await decide(market);
 
     const direction =
       decision.action === "long" ? 1 :
       decision.action === "short" ? -1 : 0;
 
-    const exposureLimit = Math.max(0, equity) * MAX_EXPOSURE;
-    const maxUnits = exposureLimit / current.c;
+    const maxUnits = Math.max(0, equity * MAX_EXPOSURE) / current.c;
 
     const targetPosition =
       direction * Math.min(decision.size, maxUnits);
@@ -72,16 +63,22 @@ async function main(): Promise<void> {
     const turnover = Math.abs(targetPosition - position);
 
     if (turnover > 0) {
-      trades++;
-
-      const transactionCost =
+      const cost =
         turnover * current.c * (FEE_RATE + SLIPPAGE_RATE);
 
-      equity -= transactionCost;
-      totalFees += transactionCost;
+      equity -= cost;
+      totalCosts += cost;
+      rebalances++;
     }
 
     position = targetPosition;
+
+    // Apply the position only to the following candle's price movement.
+    const pnl = position * (next.c - current.c);
+    equity += pnl;
+
+    if (pnl > 0) profitableBars++;
+    else if (pnl < 0) losingBars++;
 
     peakEquity = Math.max(peakEquity, equity);
 
@@ -98,38 +95,37 @@ async function main(): Promise<void> {
     }
   }
 
-  // Close any remaining simulated position at the final available price.
+  // Close remaining position at the last available closing price.
   const finalPrice = history.at(-1)!.c;
 
-  if (position !== 0) {
+  if (position !== 0 && equity > 0) {
     const closingCost =
       Math.abs(position) * finalPrice * (FEE_RATE + SLIPPAGE_RATE);
 
-    equity += position * (finalPrice - history[history.length - 2].c);
     equity -= closingCost;
-    totalFees += closingCost;
-    trades++;
-    position = 0;
+    totalCosts += closingCost;
+    rebalances++;
   }
 
   const netReturn =
     ((equity - INITIAL_EQUITY) / INITIAL_EQUITY) * 100;
 
   console.log("");
-  console.log("========== RESULTS ==========");
+  console.log("========== BACKTEST RESULTS ==========");
   console.log(`Asset: ${asset}`);
-  console.log(`Interval: ${interval}`);
+  console.log(`Timeframe: ${interval}`);
   console.log(`Candles: ${history.length}`);
   console.log(`Initial equity: ${INITIAL_EQUITY.toFixed(2)}`);
   console.log(`Final equity: ${equity.toFixed(2)}`);
   console.log(`Net return: ${netReturn.toFixed(2)}%`);
-  console.log(`Rebalances: ${trades}`);
+  console.log(`Rebalances: ${rebalances}`);
   console.log(`Profitable bars: ${profitableBars}`);
   console.log(`Losing bars: ${losingBars}`);
-  console.log(`Estimated fees and slippage: ${totalFees.toFixed(2)}`);
+  console.log(`Fees and estimated slippage: ${totalCosts.toFixed(2)}`);
   console.log(`Maximum drawdown: ${(maxDrawdown * 100).toFixed(2)}%`);
-  console.log("=============================");
-  console.log("Simulation only. No live orders were sent.");
+  console.log("======================================");
+  console.log("Simulation only. No live orders.");
+  console.log("Stops and take-profits are not simulated yet.");
 }
 
 main().catch(error => {
