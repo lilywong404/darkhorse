@@ -20,7 +20,7 @@ type JournalEntry = {
 export async function record(
   snap: Snapshot,
   decision: Decision
-): Promise<void> {
+): Promise<JournalEntry> {
   const lastCandle = snap.candles.at(-1);
 
   if (!lastCandle) {
@@ -43,16 +43,14 @@ export async function record(
   }
 
   const now = new Date();
-
   const asset = snap.asset.toUpperCase();
-  const interval = snap.interval;
 
   const entry: JournalEntry = {
     schemaVersion: 2,
-    id: `${asset}-${interval}-${lastCandle.t}-${now.getTime()}`,
+    id: `${asset}-${snap.interval}-${lastCandle.t}-${now.getTime()}`,
     at: now.toISOString(),
     asset,
-    interval,
+    interval: snap.interval,
     candleTime: lastCandle.t,
     price: lastCandle.c,
     action: decision.action,
@@ -71,4 +69,6 @@ export async function record(
   );
 
   console.log(`Journal saved: ${entry.id}`);
+
+  return entry;
 }
