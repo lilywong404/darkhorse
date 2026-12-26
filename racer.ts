@@ -25,6 +25,7 @@ export type Decision = {
   size: number;
   stop: number | null;
   take: number | null;
+  strength: number;
   reason: string;
 };
 
@@ -55,6 +56,10 @@ export function parseSnapshot(text: string): Snapshot {
       !Number.isFinite(c.l) ||
       !Number.isFinite(c.c) ||
       !Number.isFinite(c.v) ||
+      c.o <= 0 ||
+      c.h <= 0 ||
+      c.l <= 0 ||
+      c.c <= 0 ||
       c.h < c.l ||
       c.h < Math.max(c.o, c.c) ||
       c.l > Math.min(c.o, c.c) ||
@@ -62,6 +67,21 @@ export function parseSnapshot(text: string): Snapshot {
     )
   ) {
     throw new Error("Invalid candle data in market snapshot.");
+  }
+
+  if (
+    parsed.funding !== undefined &&
+    !Number.isFinite(parsed.funding)
+  ) {
+    throw new Error("Invalid funding data.");
+  }
+
+  if (
+    parsed.openInterest !== undefined &&
+    (!Number.isFinite(parsed.openInterest) ||
+      parsed.openInterest < 0)
+  ) {
+    throw new Error("Invalid open interest data.");
   }
 
   return {
@@ -73,42 +93,51 @@ export function parseSnapshot(text: string): Snapshot {
   };
 }
 
+function flatDecision(reason: string, strength = 0): Decision {
+  return {
+    action: "flat",
+    size: 0,
+    stop: null,
+    take: null,
+    strength,
+    reason
+  };
+}
+
 export async function decide(
-  snapshot: Snapshot
+  snapshot: Snapshot,
+  currentEquity?: number
 ): Promise<Decision> {
-  if (snapshot.candles.length < 65) {
-    return {
-      action: "flat",
-      size: 0,
-      stop: null,
-      take: null,
-      reason: "At least 65 candles are required."
-    };
+  if (
+    !Array.isArray(snapshot.candles) ||
+    snapshot.candles.length < 100
+  ) {
+    return flatDecision(
+      "At least 100 valid candles are required."
+    );
   }
 
   const regime = regimeOf(snapshot);
   const currentSignal = signal(snapshot, regime);
 
   if (currentSignal.bias === "flat") {
-    return {
-      action: "flat",
-      size: 0,
-      stop: null,
-      take: null,
-      reason: currentSignal.reason
-    };
+    return flatDecision(
+      currentSignal.reason,
+      currentSignal.strength
+    );
   }
 
-  const risk = sizeAndStops(snapshot, currentSignal);
+  const risk = sizeAndStops(
+    snapshot,
+    currentSignal,
+    currentEquity
+  );
 
   if (risk.size <= 0) {
-    return {
-      action: "flat",
-      size: 0,
-      stop: null,
-      take: null,
-      reason: risk.reason
-    };
+    return flatDecision(
+      risk.reason,
+      currentSignal.strength
+    );
   }
 
   return {
@@ -116,6 +145,7 @@ export async function decide(
     size: risk.size,
     stop: risk.stop,
     take: risk.take,
+    strength: currentSignal.strength,
     reason: `${currentSignal.reason} | ${risk.reason}`
   };
 }
