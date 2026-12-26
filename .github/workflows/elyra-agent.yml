@@ -42,6 +42,7 @@ jobs:
 
       - name: Run BTC practice
         run: npm run practice -- BTC 4h
+        
       - name: Run multi-asset scanner
         run: npm run scan
 
