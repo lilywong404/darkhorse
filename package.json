@@ -7,12 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "tsx --env-file=.env agent.ts",
-    "race": "tsx --env-file=.env arena.ts",
-    "practice": "tsx practice.ts",
-    "backtest": "tsx backtest.ts",
-    "typecheck": "tsc --noEmit"
-  },
+  "start": "tsx --env-file=.env agent.ts",
+  "race": "tsx --env-file=.env arena.ts",
+  "practice": "tsx practice.ts",
+  "backtest": "tsx backtest.ts",
+  "typecheck": "tsc --noEmit",
+  "scan": "tsx scanner.ts"
+},
   "devDependencies": {
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
