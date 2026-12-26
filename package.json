@@ -13,6 +13,7 @@
   "backtest": "tsx backtest.ts",
   "typecheck": "tsc --noEmit",
   "scan": "tsx scanner.ts"
+  "discover": "tsx discover.ts"
 },
   "devDependencies": {
     "tsx": "^4.19.0",
