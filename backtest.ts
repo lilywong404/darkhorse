@@ -1,72 +1,141 @@
-/*
- * TEST TRACK · replays your racer on past candles.
- * Run it with: npm run backtest <asset>
- * This version adds a simple fee model (0.01% per side),
- * splits the data into a tuning period (first 70%) and a
- * evaluation period (last 30%) and reports win rate, total return
- * and the worst draw‑down observed during the evaluation.
- */
+
 import { candles } from "./data.js";
 import { decide } from "./racer.js";
+import type { Snapshot } from "./racer.js";
 
-// ----- configuration -------------------------------------------------------
-const FEE_RATE = 0.0001; // 0.01 % per side (entry + exit)
-const TUNING_SPLIT = 0.7; // fraction of candles used for tuning (ignored here)
+const INITIAL_EQUITY = Number(process.env.START_EQUITY ?? 10_000);
+const FEE_RATE = 0.0005;
+const SLIPPAGE_RATE = 0.0005;
+const MAX_EXPOSURE = 0.5;
+const MIN_HISTORY = 100;
 
-// ----- helper --------------------------------------------------------------
-function applyFees(equity: number, size: number): number {
-  // fees are charged on the notional value of the position (size * equity)
-  // we approximate by reducing equity by fee * 2 (entry & exit)
-  const feeFactor = 1 - FEE_RATE * 2 * size;
-  return equity * feeFactor;
+async function main(): Promise<void> {
+  if (!Number.isFinite(INITIAL_EQUITY) || INITIAL_EQUITY <= 0) {
+    throw new Error("START_EQUITY must be positive.");
+  }
+
+  process.env.START_EQUITY = String(INITIAL_EQUITY);
+
+  const asset = (process.argv[2] ?? "BTC").toUpperCase();
+  const interval = process.argv[3] ?? "4h";
+
+  console.log(`Darkhorse 2.0 Backtest: ${asset} ${interval}`);
+  console.log("Execution: SIMULATION ONLY");
+
+  const history = await candles(asset, interval, 180);
+
+  if (history.length < MIN_HISTORY + 1) {
+    throw new Error("Not enough historical candles for backtesting.");
+  }
+
+  let equity = INITIAL_EQUITY;
+  let position = 0;
+  let peakEquity = INITIAL_EQUITY;
+  let maxDrawdown = 0;
+  let profitableBars = 0;
+  let losingBars = 0;
+  let trades = 0;
+  let totalFees = 0;
+
+  for (let i = MIN_HISTORY; i < history.length - 1; i++) {
+    const current = history[i];
+    const next = history[i + 1];
+
+    const market: Snapshot = {
+      asset,
+      interval,
+      candles: history.slice(0, i + 1)
+    };
+
+    // Apply the existing position's next-candle price movement.
+    const priceChange = next.c - current.c;
+    const grossPnl = position * priceChange;
+
+    equity += grossPnl;
+
+    if (grossPnl > 0) profitableBars++;
+    else if (grossPnl < 0) losingBars++;
+
+    // Generate a decision using only data available at this candle.
+    const decision = await decide(market);
+
+    const direction =
+      decision.action === "long" ? 1 :
+      decision.action === "short" ? -1 : 0;
+
+    const exposureLimit = Math.max(0, equity) * MAX_EXPOSURE;
+    const maxUnits = exposureLimit / current.c;
+
+    const targetPosition =
+      direction * Math.min(decision.size, maxUnits);
+
+    const turnover = Math.abs(targetPosition - position);
+
+    if (turnover > 0) {
+      trades++;
+
+      const transactionCost =
+        turnover * current.c * (FEE_RATE + SLIPPAGE_RATE);
+
+      equity -= transactionCost;
+      totalFees += transactionCost;
+    }
+
+    position = targetPosition;
+
+    peakEquity = Math.max(peakEquity, equity);
+
+    const drawdown =
+      peakEquity > 0
+        ? (peakEquity - equity) / peakEquity
+        : 0;
+
+    maxDrawdown = Math.max(maxDrawdown, drawdown);
+
+    if (equity <= 0) {
+      console.log("Backtest stopped: equity depleted.");
+      break;
+    }
+  }
+
+  // Close any remaining simulated position at the final available price.
+  const finalPrice = history.at(-1)!.c;
+
+  if (position !== 0) {
+    const closingCost =
+      Math.abs(position) * finalPrice * (FEE_RATE + SLIPPAGE_RATE);
+
+    equity += position * (finalPrice - history[history.length - 2].c);
+    equity -= closingCost;
+    totalFees += closingCost;
+    trades++;
+    position = 0;
+  }
+
+  const netReturn =
+    ((equity - INITIAL_EQUITY) / INITIAL_EQUITY) * 100;
+
+  console.log("");
+  console.log("========== RESULTS ==========");
+  console.log(`Asset: ${asset}`);
+  console.log(`Interval: ${interval}`);
+  console.log(`Candles: ${history.length}`);
+  console.log(`Initial equity: ${INITIAL_EQUITY.toFixed(2)}`);
+  console.log(`Final equity: ${equity.toFixed(2)}`);
+  console.log(`Net return: ${netReturn.toFixed(2)}%`);
+  console.log(`Rebalances: ${trades}`);
+  console.log(`Profitable bars: ${profitableBars}`);
+  console.log(`Losing bars: ${losingBars}`);
+  console.log(`Estimated fees and slippage: ${totalFees.toFixed(2)}`);
+  console.log(`Maximum drawdown: ${(maxDrawdown * 100).toFixed(2)}%`);
+  console.log("=============================");
+  console.log("Simulation only. No live orders were sent.");
 }
 
-// ----- main ----------------------------------------------------------------
-const asset = process.argv[2] ?? "BTC";
-// fetch 4‑hour candles for a long enough horizon (180 days as before)
-const all = await candles(asset, "4h", 180);
-if (all.length < 120) throw new Error("Not enough candles for backtest");
-
-// split into tuning and evaluation periods
-const splitIndex = Math.floor(all.length * TUNING_SPLIT);
-const evalCandles = all.slice(splitIndex - 60); // keep a look‑back window for the first decision
-
-let equity = 1; // start with 1 × capital
-let maxEquity = 1;
-let worstDrawdown = 0;
-let wins = 0;
-let trades = 0;
-
-for (let i = 60; i < evalCandles.length - 1; i++) {
-  const snapshot = {
-    asset,
-    interval: "4h",
-    candles: evalCandles.slice(i - 60, i + 1),
-  } as const;
-  const d = await decide(snapshot);
-  if (d.action === "flat") continue;
-
-  // price move from current candle close to next candle close
-  const priceMove = (evalCandles[i + 1].c - evalCandles[i].c) / evalCandles[i].c;
-  const direction = d.action === "long" ? 1 : -1;
-  const rawReturn = priceMove * direction * d.size;
-
-  // apply fees before updating equity
-  equity = applyFees(equity, d.size);
-  equity *= 1 + rawReturn;
-
-  // track statistics
-  trades++;
-  if (rawReturn > 0) wins++;
-  if (equity > maxEquity) maxEquity = equity;
-  const drawdown = (maxEquity - equity) / maxEquity;
-  if (drawdown > worstDrawdown) worstDrawdown = drawdown;
-}
-
-const winRate = trades ? Math.round((wins / trades) * 100) : 0;
-const totalReturn = ((equity - 1) * 100).toFixed(1);
-const maxDDPct = (worstDrawdown * 100).toFixed(2);
-
-console.log(
-  `${asset} · ${trades} trades · win rate ${winRate}% · return ${totalReturn}% · worst draw‑down ${maxDDPct}%`
-);
+main().catch(error => {
+  console.error(
+    "Backtest failed:",
+    error instanceof Error ? error.message : error
+  );
+  process.exitCode = 1;
+});
