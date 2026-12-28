@@ -1,5 +1,5 @@
 
-import type { Snapshot } from "./racer.js";
+import type { Snapshot, Candle } from "./racer.js";
 
 export type Regime = {
   trend: "bullish" | "bearish" | "neutral";
@@ -13,10 +13,8 @@ export type Regime = {
 const EMA_FAST = 20;
 const EMA_SLOW = 50;
 const ATR_PERIOD = 14;
-const HISTORY_LIMIT = 200;
-
-const VOLATILITY_HIGH = 1.5;
-const VOLATILITY_LOW = 0.7;
+const CANDLES_PER_HOUR = 12;
+const HISTORY_LIMIT = 288;
 
 function validCandles(snapshot: Snapshot): boolean {
   return (
@@ -30,9 +28,6 @@ function validCandles(snapshot: Snapshot): boolean {
       Number.isFinite(c.c) &&
       Number.isFinite(c.v) &&
       c.o > 0 &&
-      c.h > 0 &&
-      c.l > 0 &&
-      c.c > 0 &&
       c.h >= Math.max(c.o, c.c) &&
       c.l <= Math.min(c.o, c.c) &&
       c.h >= c.l &&
@@ -45,40 +40,60 @@ function calculateEma(values: number[], period: number): number {
   if (values.length < period) return 0;
 
   const multiplier = 2 / (period + 1);
-
   let result =
     values.slice(0, period).reduce((sum, value) => sum + value, 0) /
     period;
 
   for (let i = period; i < values.length; i++) {
-    result =
-      (values[i] - result) * multiplier + result;
+    result = (values[i] - result) * multiplier + result;
   }
 
   return result;
 }
 
-function calculateTrueRanges(snapshot: Snapshot): number[] {
-  const candles = snapshot.candles;
+function aggregateHourly(candles: Candle[]): Candle[] {
+  const hourly: Candle[] = [];
+
+  for (
+    let i = 0;
+    i + CANDLES_PER_HOUR <= candles.length;
+    i += CANDLES_PER_HOUR
+  ) {
+    const group = candles.slice(i, i + CANDLES_PER_HOUR);
+
+    hourly.push({
+      t: group[0].t,
+      o: group[0].o,
+      h: Math.max(...group.map(c => c.h)),
+      l: Math.min(...group.map(c => c.l)),
+      c: group[group.length - 1].c,
+      v: group.reduce((sum, c) => sum + c.v, 0)
+    });
+  }
+
+  return hourly;
+}
+
+function trueRanges(candles: Candle[]): number[] {
   const ranges: number[] = [];
 
   for (let i = 1; i < candles.length; i++) {
     const current = candles[i];
     const previous = candles[i - 1];
 
-    const range = Math.max(
-      current.h - current.l,
-      Math.abs(current.h - previous.c),
-      Math.abs(current.l - previous.c)
+    ranges.push(
+      Math.max(
+        current.h - current.l,
+        Math.abs(current.h - previous.c),
+        Math.abs(current.l - previous.c)
+      )
     );
-
-    ranges.push(range);
   }
 
   return ranges;
 }
 
-function calculateWilderAtr(ranges: number[]): number {
+function wilderAtr(ranges: number[]): number {
   if (ranges.length < ATR_PERIOD) return 0;
 
   let atr =
@@ -106,9 +121,7 @@ function unknownRegime(): Regime {
 }
 
 export function regimeOf(snapshot: Snapshot): Regime {
-  if (!validCandles(snapshot)) {
-    return unknownRegime();
-  }
+  if (!validCandles(snapshot)) return unknownRegime();
 
   const candles = snapshot.candles.slice(-HISTORY_LIMIT);
   const closes = candles.map(c => c.c);
@@ -116,55 +129,75 @@ export function regimeOf(snapshot: Snapshot): Regime {
   const ema20 = calculateEma(closes, EMA_FAST);
   const ema50 = calculateEma(closes, EMA_SLOW);
 
-  const ranges = calculateTrueRanges({
-    ...snapshot,
-    candles
-  });
-
   if (
     !Number.isFinite(ema20) ||
     !Number.isFinite(ema50) ||
     ema20 <= 0 ||
-    ema50 <= 0 ||
-    ranges.length < ATR_PERIOD * 2
+    ema50 <= 0
   ) {
     return unknownRegime();
   }
 
-  const atr = calculateWilderAtr(ranges);
+  let trend: Regime["trend"] = "neutral";
 
-  if (!Number.isFinite(atr) || atr <= 0) {
-    return unknownRegime();
+  if (ema20 > ema50) trend = "bullish";
+  if (ema20 < ema50) trend = "bearish";
+
+  // Build actual hourly candles from 5-minute candles.
+  const hourlyCandles = aggregateHourly(candles);
+  const ranges = trueRanges(hourlyCandles);
+
+  if (ranges.length < ATR_PERIOD) {
+    return {
+      trend,
+      volatility: "unknown",
+      aggressive: false,
+      ema20,
+      ema50,
+      atr: 0
+    };
   }
 
-  const recentRanges = ranges.slice(0, -ATR_PERIOD);
-  const previousAtr = calculateWilderAtr(recentRanges);
+  const atr = wilderAtr(ranges);
 
-  if (!Number.isFinite(previousAtr) || previousAtr <= 0) {
-    return unknownRegime();
+  // Compare current 14-hour ATR with the earlier available hourly
+  // true ranges. With 288 five-minute candles, the baseline is shorter
+  // than 14 hours, so this is an estimate, not a full 14-period average.
+  const previousRanges = ranges.slice(0, -ATR_PERIOD);
+  const baseline =
+    previousRanges.length > 0
+      ? previousRanges.reduce((sum, value) => sum + value, 0) /
+        previousRanges.length
+      : 0;
+
+  if (
+    !Number.isFinite(atr) ||
+    atr <= 0 ||
+    !Number.isFinite(baseline) ||
+    baseline <= 0
+  ) {
+    return {
+      trend,
+      volatility: "unknown",
+      aggressive: false,
+      ema20,
+      ema50,
+      atr: 0
+    };
   }
 
-  const ratio = atr / previousAtr;
+  const ratio = atr / baseline;
 
   let volatility: Regime["volatility"] = "normal";
 
-  if (ratio >= VOLATILITY_HIGH) {
-    volatility = "high";
-  } else if (ratio <= VOLATILITY_LOW) {
-    volatility = "low";
-  }
+  if (ratio >= 1.5) volatility = "high";
+  else if (ratio <= 0.7) volatility = "low";
 
-  let trend: Regime["trend"] = "neutral";
-
-  if (ema20 > ema50) {
-    trend = "bullish";
-  } else if (ema20 < ema50) {
-    trend = "bearish";
-  }
-
+  // High volatility is allowed, but the signal module applies
+  // stricter entry confirmation in that regime.
   const aggressive =
     trend !== "neutral" &&
-    volatility === "normal";
+    (volatility === "normal" || volatility === "high");
 
   return {
     trend,
