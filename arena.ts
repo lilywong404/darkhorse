@@ -59,7 +59,9 @@ async function ping(status: string) {
         error?: string;
       };
 
-      console.log(`Arena ping error: ${result.error ?? response.status}`);
+      console.log(
+        `Arena ping error: ${result.error ?? response.status}`
+      );
     }
   } catch (error) {
     console.log(
@@ -163,7 +165,16 @@ for (;;) {
       console.log(`${market}: REASON=${decision.reason}`);
 
       if (held[market] === target) {
-        console.log(`${market}: unchanged from last accepted target`);
+        console.log(
+          `${market}: unchanged from last accepted target`
+        );
+        continue;
+      }
+
+      if (target === 0 && held[market] === undefined) {
+        console.log(
+          `${market}: no local position change; skipping unnecessary FLAT order`
+        );
         continue;
       }
 
@@ -193,7 +204,9 @@ for (;;) {
       : `scan ${cycle} completed`
   );
 
-  console.log(`========== WAIT ${EVERY_MINUTES} MIN ==========\n`);
+  console.log(
+    `========== WAIT ${EVERY_MINUTES} MIN ==========\n`
+  );
 
   await sleep(EVERY_MINUTES * 60_000);
 }
