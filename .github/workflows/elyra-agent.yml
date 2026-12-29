@@ -1,44 +1,57 @@
-# Drives this racer in the Elyra Arena from GitHub's servers (free on public repositories).
-# A GitHub job lasts up to 6 hours: this one restarts every 5 hours, so the racer keeps racing.
-# Needs one repository secret (Settings > Secrets and variables > Actions): AGENT_KEY, the racer's testnet-only key.
+
+# Drives this racer in the Elyra Arena from GitHub's servers.
 name: Elyra racer
+
 on:
   schedule:
     - cron: "17 */5 * * *"
   workflow_dispatch:
   push:
-    paths: [".elyra/launch"]
+    paths:
+      - ".elyra/launch"
+
 permissions:
   contents: write
+
 concurrency:
   group: elyra-agent
   cancel-in-progress: true
+
 jobs:
   race:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Keep the schedule alive
         run: |
-          # GitHub pauses scheduled runs after 60 days without activity: a tiny commit every 25 days keeps it running
           if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2160000 ]; then
             mkdir -p .elyra && date -u +%FT%TZ > .elyra/heartbeat
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add .elyra/heartbeat && git commit -m "Keep-alive" && git push || true
           fi
-      - run: npm install --no-audit --no-fund
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Check the key
         env:
           AGENT_KEY: ${{ secrets.AGENT_KEY }}
         run: |
-          if [ -z "$AGENT_KEY" ]; then echo "::error title=Missing key::Add the AGENT_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
+          if [ -z "$AGENT_KEY" ]; then
+            echo "::error title=Missing key::Add the AGENT_KEY secret."
+            exit 1
+          fi
+
       - name: Race
         env:
-        AGENT_KEY: ${{ secrets.AGENT_KEY }}
-        START_EQUITY: ${{ vars.START_EQUITY }}
+          AGENT_KEY: ${{ secrets.AGENT_KEY }}
+          START_EQUITY: ${{ vars.START_EQUITY }}
         run: npx tsx arena.ts
