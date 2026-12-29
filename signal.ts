@@ -8,6 +8,8 @@ export type Signal = {
   reason: string;
 };
 
+type Setup = "pullback" | "breakout";
+
 function ema(values: number[], period: number): number {
   if (values.length < period) return 0;
 
@@ -16,7 +18,7 @@ function ema(values: number[], period: number): number {
     values.slice(0, period).reduce((a, b) => a + b, 0) / period;
 
   for (let i = period; i < values.length; i++) {
-    result = (values[i] - result) * multiplier + result;
+    result += (values[i] - result) * multiplier;
   }
 
   return result;
@@ -25,49 +27,65 @@ function ema(values: number[], period: number): number {
 function rsi(values: number[], period = 14): number {
   if (values.length <= period) return 50;
 
-  let averageGain = 0;
-  let averageLoss = 0;
+  let gains = 0;
+  let losses = 0;
 
   for (let i = 1; i <= period; i++) {
     const change = values[i] - values[i - 1];
-    averageGain += Math.max(change, 0);
-    averageLoss += Math.max(-change, 0);
+    gains += Math.max(change, 0);
+    losses += Math.max(-change, 0);
   }
 
-  averageGain /= period;
-  averageLoss /= period;
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
 
   for (let i = period + 1; i < values.length; i++) {
     const change = values[i] - values[i - 1];
 
-    averageGain =
-      (averageGain * (period - 1) + Math.max(change, 0)) / period;
+    avgGain =
+      (avgGain * (period - 1) + Math.max(change, 0)) / period;
 
-    averageLoss =
-      (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
+    avgLoss =
+      (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
   }
 
-  if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
+  if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
 
-  const rs = averageGain / averageLoss;
-  return 100 - 100 / (1 + rs);
+  return 100 - 100 / (1 + avgGain / avgLoss);
 }
 
-function averageVolume(candles: Candle[]): number {
-  if (candles.length === 0) return 0;
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
 
-  return (
-    candles.reduce((sum, candle) => sum + candle.v, 0) /
-    candles.length
-  );
+function atr(candles: Candle[], period = 14): number {
+  if (candles.length < period + 1) return 0;
+
+  const ranges: number[] = [];
+
+  for (let i = candles.length - period; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    ranges.push(
+      Math.max(
+        current.h - current.l,
+        Math.abs(current.h - previous.c),
+        Math.abs(current.l - previous.c)
+      )
+    );
+  }
+
+  return average(ranges);
 }
 
 function flat(reason: string, strength = 0): Signal {
-  return {
-    bias: "flat",
-    strength,
-    reason
-  };
+  return { bias: "flat", strength, reason };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 export function signal(
@@ -75,153 +93,231 @@ export function signal(
   regime: Regime
 ): Signal {
   const candles = snapshot.candles;
+
+  if (candles.length < 100) {
+    return flat("Insufficient candle history; at least 100 candles required.");
+  }
+
+  const valid = candles.every(c =>
+    Number.isFinite(c.t) &&
+    Number.isFinite(c.o) &&
+    Number.isFinite(c.h) &&
+    Number.isFinite(c.l) &&
+    Number.isFinite(c.c) &&
+    Number.isFinite(c.v) &&
+    c.o > 0 &&
+    c.h > 0 &&
+    c.l > 0 &&
+    c.c > 0 &&
+    c.v >= 0 &&
+    c.h >= c.l
+  );
+
+  if (!valid) {
+    return flat("Invalid candle data.");
+  }
+
   const closes = candles.map(c => c.c);
+  const current = candles[candles.length - 1];
+  const previous = candles[candles.length - 2];
+
+  const price = current.c;
+  const currentEma20 = ema(closes.slice(-80), 20);
+  const currentEma50 = ema(closes.slice(-80), 50);
+
+  const previousEma20 = ema(closes.slice(-81, -1), 20);
+  const currentRsi = rsi(closes);
+  const currentAtr = atr(candles);
 
   if (
-    candles.length < 65 ||
-    closes.some(v => !Number.isFinite(v) || v <= 0)
+    currentEma20 <= 0 ||
+    currentEma50 <= 0 ||
+    currentAtr <= 0
   ) {
-    return flat("Insufficient or invalid 5-minute candle data.");
+    return flat("Indicator calculation unavailable.");
+  }
+
+  const atrPercent = currentAtr / price;
+
+  if (atrPercent < 0.0003) {
+    return flat("Market volatility too low; insufficient movement.");
+  }
+
+  if (atrPercent > 0.025) {
+    return flat("Market volatility excessive; avoiding unstable conditions.");
   }
 
   if (!regime.aggressive) {
     return flat(
-      `No directional entry: trend ${regime.trend}, volatility ${regime.volatility}.`
+      `No entry: regime not suitable (trend ${regime.trend}, volatility ${regime.volatility}).`
     );
   }
 
-  const currentPrice = closes[closes.length - 1];
-
-  const ema20 = ema(closes.slice(-80), 20);
-  const ema50 = ema(closes.slice(-80), 50);
-
-  const currentRsi = rsi(closes);
-
-  // Use a short multi-candle move instead of relying on one candle.
-  const referencePrice = closes[closes.length - 4];
-  const momentum =
-    referencePrice > 0
-      ? (currentPrice - referencePrice) / referencePrice
-      : 0;
-
-  const recentVolume = averageVolume(candles.slice(-3));
-  const baselineVolume = averageVolume(candles.slice(-15, -3));
+  const volumeBaseline = average(
+    candles.slice(-21, -1).map(c => c.v)
+  );
 
   const volumeRatio =
-    baselineVolume > 0 ? recentVolume / baselineVolume : 0;
+    volumeBaseline > 0 ? current.v / volumeBaseline : 0;
 
-  const volumeConfirmed = volumeRatio >= 0.85;
-
-  const bullishStructure =
+  const bullishTrend =
     regime.trend === "bullish" &&
-    ema20 > ema50 &&
-    currentPrice > ema20;
+    currentEma20 > currentEma50 &&
+    price > currentEma50;
 
-  const bearishStructure =
+  const bearishTrend =
     regime.trend === "bearish" &&
-    ema20 < ema50 &&
-    currentPrice < ema20;
+    currentEma20 < currentEma50 &&
+    price < currentEma50;
 
-  // High volatility requires stronger momentum, RSI and volume.
-  const highVolatility = regime.volatility === "high";
+  const emaSeparation =
+    Math.abs(currentEma20 - currentEma50) / price;
 
-  const longRsiMinimum = highVolatility ? 54 : 50;
-  const shortRsiMaximum = highVolatility ? 46 : 50;
-  const requiredVolumeRatio = highVolatility ? 1.0 : 0.85;
+  const bullishCandle = current.c > current.o;
+  const bearishCandle = current.c < current.o;
 
-  const longConfirmed =
-    bullishStructure &&
-    currentRsi >= longRsiMinimum &&
-    currentRsi < 70 &&
-    momentum > 0 &&
-    volumeRatio >= requiredVolumeRatio;
+  const candleRange = Math.max(current.h - current.l, 0.00000001);
+  const bodyRatio = Math.abs(current.c - current.o) / candleRange;
 
-  const shortConfirmed =
-    bearishStructure &&
-    currentRsi > 30 &&
-    currentRsi <= shortRsiMaximum &&
-    momentum < 0 &&
-    volumeRatio >= requiredVolumeRatio;
-
-  if (longConfirmed) {
-    let strength =
-      0.50 +
-      Math.min((currentRsi - 50) / 100, 0.15) +
-      Math.min(Math.max(volumeRatio - 1, 0) * 0.10, 0.10);
-
-    if (highVolatility) strength -= 0.05;
-
-    return {
-      bias: "long",
-      strength: Math.min(0.90, Math.max(0, strength)),
-      reason:
-        `LONG confirmed: bullish EMA structure, price above EMA20, ` +
-        `RSI ${currentRsi.toFixed(1)}, ` +
-        `3-candle momentum ${(momentum * 100).toFixed(3)}%, ` +
-        `volume ratio ${volumeRatio.toFixed(2)}x, ` +
-        `volatility ${regime.volatility}.`
-    };
-  }
-
-  if (shortConfirmed) {
-    let strength =
-      0.50 +
-      Math.min((50 - currentRsi) / 100, 0.15) +
-      Math.min(Math.max(volumeRatio - 1, 0) * 0.10, 0.10);
-
-    if (highVolatility) strength -= 0.05;
-
-    return {
-      bias: "short",
-      strength: Math.min(0.90, Math.max(0, strength)),
-      reason:
-        `SHORT confirmed: bearish EMA structure, price below EMA20, ` +
-        `RSI ${currentRsi.toFixed(1)}, ` +
-        `3-candle momentum ${(momentum * 100).toFixed(3)}%, ` +
-        `volume ratio ${volumeRatio.toFixed(2)}x, ` +
-        `volatility ${regime.volatility}.`
-    };
-  }
-
-  const reasons: string[] = [];
-
-  if (!bullishStructure && !bearishStructure) {
-    reasons.push("price/EMA structure not aligned");
-  }
-
-  if (volumeRatio < requiredVolumeRatio) {
-    reasons.push(`volume weak (${volumeRatio.toFixed(2)}x)`);
-  }
-
-  if (momentum === 0) {
-    reasons.push("momentum neutral");
-  } else if (
-    regime.trend === "bullish" &&
-    momentum < 0
-  ) {
-    reasons.push("short-term momentum retracing");
-  } else if (
-    regime.trend === "bearish" &&
-    momentum > 0
-  ) {
-    reasons.push("short-term momentum rebounding");
-  }
-
-  if (
-    regime.trend === "bullish" &&
-    (currentRsi < longRsiMinimum || currentRsi >= 70)
-  ) {
-    reasons.push(`RSI outside LONG range (${currentRsi.toFixed(1)})`);
-  }
-
-  if (
-    regime.trend === "bearish" &&
-    (currentRsi <= 30 || currentRsi > shortRsiMaximum)
-  ) {
-    reasons.push(`RSI outside SHORT range (${currentRsi.toFixed(1)})`);
-  }
-
-  return flat(
-    `No entry: ${reasons.length ? reasons.join("; ") : "confirmation incomplete"}.`
+  const recentHigh = Math.max(
+    ...candles.slice(-21, -1).map(c => c.h)
   );
+
+  const recentLow = Math.min(
+    ...candles.slice(-21, -1).map(c => c.l)
+  );
+
+  const bullishPullback =
+    bullishTrend &&
+    previous.l <= previousEma20 + currentAtr * 0.25 &&
+    price > currentEma20 &&
+    bullishCandle &&
+    price > previous.c;
+
+  const bearishPullback =
+    bearishTrend &&
+    previous.h >= previousEma20 - currentAtr * 0.25 &&
+    price < currentEma20 &&
+    bearishCandle &&
+    price < previous.c;
+
+  const bullishBreakout =
+    bullishTrend &&
+    price > recentHigh + currentAtr * 0.05 &&
+    bullishCandle &&
+    volumeRatio >= 1.05;
+
+  const bearishBreakout =
+    bearishTrend &&
+    price < recentLow - currentAtr * 0.05 &&
+    bearishCandle &&
+    volumeRatio >= 1.05;
+
+  let bias: "long" | "short" | "flat" = "flat";
+  let setup: Setup | null = null;
+
+  if (
+    bullishTrend &&
+    (bullishBreakout || bullishPullback) &&
+    currentRsi >= 48 &&
+    currentRsi <= 68 &&
+    volumeRatio >= 0.75
+  ) {
+    bias = "long";
+    setup = bullishBreakout ? "breakout" : "pullback";
+  } else if (
+    bearishTrend &&
+    (bearishBreakout || bearishPullback) &&
+    currentRsi >= 32 &&
+    currentRsi <= 52 &&
+    volumeRatio >= 0.75
+  ) {
+    bias = "short";
+    setup = bearishBreakout ? "breakout" : "pullback";
+  }
+
+  if (bias === "flat" || setup === null) {
+    const reasons: string[] = [];
+
+    if (!bullishTrend && !bearishTrend) {
+      reasons.push("trend structure not aligned");
+    }
+
+    if (
+      regime.trend === "bullish" &&
+      currentRsi > 68
+    ) {
+      reasons.push(`RSI overextended (${currentRsi.toFixed(1)})`);
+    }
+
+    if (
+      regime.trend === "bearish" &&
+      currentRsi < 32
+    ) {
+      reasons.push(`RSI oversold (${currentRsi.toFixed(1)})`);
+    }
+
+    if (volumeRatio < 0.75) {
+      reasons.push(`volume weak (${volumeRatio.toFixed(2)}x)`);
+    }
+
+    if (
+      bullishTrend &&
+      !bullishPullback &&
+      !bullishBreakout
+    ) {
+      reasons.push("waiting for bullish pullback or breakout");
+    }
+
+    if (
+      bearishTrend &&
+      !bearishPullback &&
+      !bearishBreakout
+    ) {
+      reasons.push("waiting for bearish pullback or breakout");
+    }
+
+    return flat(
+      `No entry: ${reasons.length ? reasons.join("; ") : "setup confirmation incomplete"}.`
+    );
+  }
+
+  const rsiScore =
+    bias === "long"
+      ? clamp(1 - Math.abs(currentRsi - 57) / 20, 0, 1)
+      : clamp(1 - Math.abs(currentRsi - 43) / 20, 0, 1);
+
+  const volumeScore = clamp((volumeRatio - 0.65) / 0.85, 0, 1);
+  const trendScore = clamp(emaSeparation / (atrPercent * 0.8), 0, 1);
+  const candleScore = clamp(bodyRatio, 0, 1);
+
+  const setupScore = setup === "breakout" ? 1 : 0.85;
+
+  let strength =
+    0.52 +
+    setupScore * 0.10 +
+    trendScore * 0.10 +
+    rsiScore * 0.08 +
+    volumeScore * 0.08 +
+    candleScore * 0.06;
+
+  if (regime.volatility === "high") {
+    strength -= 0.05;
+  }
+
+  strength = clamp(strength, 0, 0.90);
+
+  return {
+    bias,
+    strength,
+    reason:
+      `${bias.toUpperCase()} ${setup.toUpperCase()} confirmed: ` +
+      `${regime.trend} trend, ` +
+      `EMA20 ${currentEma20.toFixed(2)}, ` +
+      `EMA50 ${currentEma50.toFixed(2)}, ` +
+      `RSI ${currentRsi.toFixed(1)}, ` +
+      `volume ${volumeRatio.toFixed(2)}x, ` +
+      `ATR ${(atrPercent * 100).toFixed(3)}%, ` +
+      `candle body ${(bodyRatio * 100).toFixed(1)}%.`
+  };
 }
