@@ -30,6 +30,7 @@ const me = account(key);
 // Do not persist it as a position ledger without a documented Arena
 // position/read endpoint and verified order semantics.
 const held: Record<string, number> = {};
+const pendingTargets: Record<string, { target: number; confirmations: number }> = {};
 
 const sleep = (ms: number) =>
   new Promise(resolve => setTimeout(resolve, ms));
@@ -183,10 +184,41 @@ for (;;) {
       console.log(`${market}: REASON=${decision.reason}`);
 
       if (held[market] === target) {
+        delete pendingTargets[market];
         console.log(
           `${market}: unchanged from last accepted target`
         );
         continue;
+      }
+
+      const previousTarget = held[market];
+      const needsConfirmation =
+        target !== 0 &&
+        (
+          previousTarget === undefined ||
+          (
+            previousTarget !== 0 &&
+            Math.sign(previousTarget) !== Math.sign(target)
+          )
+        );
+
+      if (needsConfirmation) {
+        const pending = pendingTargets[market];
+
+        if (pending?.target === target) {
+          pending.confirmations++;
+        } else {
+          pendingTargets[market] = { target, confirmations: 1 };
+        }
+
+        if (pendingTargets[market].confirmations < 2) {
+          console.log(
+            `${market}: waiting for a second consecutive signal before opening/reversing`
+          );
+          continue;
+        }
+      } else {
+        delete pendingTargets[market];
       }
 
       // On process restart the local cache is empty. Reassert the absolute
@@ -200,6 +232,7 @@ for (;;) {
 
       if (accepted) {
         held[market] = target;
+        delete pendingTargets[market];
       }
     } catch (error) {
       const message = (error as Error).message;
