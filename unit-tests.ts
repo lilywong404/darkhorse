@@ -42,6 +42,18 @@ async function main(): Promise<void> {
   assert.equal(missingMtf.action, "flat");
   assert.match(missingMtf.reason, /15m\/1h\/4h/);
 
+  const disagreement: Snapshot = {
+    ...base,
+    timeframes: {
+      "15m": makeCandles(100, 100, 0.2, 0.1),
+      "1h": makeCandles(100, 120, -0.2, 0.1),
+      "4h": makeCandles(100, 100, 0.3, 0.1),
+    },
+  };
+  const rejectedMtf = await decide(disagreement, 10_000);
+  assert.equal(rejectedMtf.action, "flat");
+  assert.match(rejectedMtf.reason, /multi-timeframe disagreement/);
+
   const lowVolatility: Snapshot = {
     asset: "BTC",
     interval: "4h",
