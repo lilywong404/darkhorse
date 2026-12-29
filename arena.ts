@@ -134,7 +134,7 @@ for (;;) {
 
   for (const market of MARKETS) {
     try {
-      const marketSnapshot = await snapshot(market);
+      const marketSnapshot = await snapshot(market, "5m");
       const decision = await decide(marketSnapshot);
 
       const size = Math.max(
