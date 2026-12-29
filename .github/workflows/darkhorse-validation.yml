@@ -37,3 +37,6 @@ jobs:
       - name: TypeScript validation
         run: npm run typecheck
 
+      - name: Deterministic unit tests
+        run: npm run test:unit
+
