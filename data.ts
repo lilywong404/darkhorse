@@ -293,3 +293,41 @@ export async function snapshot(
     openInterest: interest,
   };
 }
+
+/**
+ * Full market context for the Arena racer:
+ * real 5m execution candles plus independent 15m, 1h and 4h histories.
+ * Funding and open interest are fetched once per asset, not once per timeframe.
+ */
+export async function multiTimeframeSnapshot(
+  asset: string,
+): Promise<Snapshot> {
+  const coin = asset.trim().toUpperCase();
+
+  if (!coin) {
+    throw new Error("Asset symbol is required.");
+  }
+
+  const [fiveMinute, fifteenMinute, hourly, fourHourly, funding, interest] =
+    await Promise.all([
+      candles(coin, "5m", daysForInterval("5m")),
+      candles(coin, "15m", daysForInterval("15m")),
+      candles(coin, "1h", daysForInterval("1h")),
+      candles(coin, "4h", daysForInterval("4h")),
+      fundingRate(coin),
+      openInterest(coin),
+    ]);
+
+  return {
+    asset: coin,
+    interval: "5m",
+    candles: fiveMinute,
+    funding,
+    openInterest: interest,
+    timeframes: {
+      "15m": fifteenMinute,
+      "1h": hourly,
+      "4h": fourHourly,
+    },
+  };
+}
