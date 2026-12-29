@@ -113,10 +113,18 @@ async function send(
     };
   };
 
-  if (!response.ok) {
-    console.log(
-      `${market}: ORDER FAILED · ${result.error ?? response.status}`
-    );
+  const errorMessage = result.error ?? "";
+
+  // Elyra can report an idempotent no-op as an error response when the
+  // racer already holds the requested absolute target. Treat only this
+  // exact semantic response as confirmed state, not as a failed order.
+  if (errorMessage.toLowerCase().includes("already holds that position")) {
+    console.log(market + ": target already active · " + target);
+    return true;
+  }
+
+  if (!response.ok || errorMessage) {
+    console.log(market + ": ORDER FAILED · " + (errorMessage || response.status));
     return false;
   }
 
@@ -181,13 +189,9 @@ for (;;) {
         continue;
       }
 
-      if (target === 0 && held[market] === undefined) {
-        console.log(
-          `${market}: no local position change; skipping unnecessary FLAT order`
-        );
-        continue;
-      }
-
+      // On process restart the local cache is empty. Reassert the absolute
+      // target once so Arena can reconcile an existing position; a confirmed
+      // "already holds that position" response is treated as success.
       const accepted = await send(
         market,
         target,
