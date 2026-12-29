@@ -23,6 +23,14 @@ Darkhorse is a practice/race trading agent for the Elyra Arena. It analyzes BTC,
 - `journal.ts`: local decision journal for practice runs.
 - `scanner.ts` and `discover.ts`: multi-asset watchlist scanning and asset discovery.
 
+## What I changed
+- Added multi-timeframe market context using 5m, 15m, 1h and 4h candle histories.
+- Strengthened entries with higher-timeframe trend agreement, pullback/breakout checks, RSI, volume and volatility filters.
+- Added ATR-based stop and take-profit levels, position sizing limits, exposure controls and estimated fee/slippage filtering.
+- Added a no-trade decision when conditions are weak instead of forcing entries.
+- Added automated TypeScript validation and deterministic unit tests for key signal and risk scenarios.
+- Kept the agent in Elyra race/practice simulation; it does not send external live trading orders.
+
 ## Data and validation
 Market data comes from Hyperliquid's public API. The automated validation workflow runs TypeScript checks and deterministic, network-free unit tests. Historical backtests currently exclude historical funding costs and cannot guarantee future performance.
 
