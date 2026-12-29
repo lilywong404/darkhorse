@@ -84,6 +84,21 @@ function flat(reason: string, strength = 0): Signal {
   return { bias: "flat", strength, reason };
 }
 
+type MarketTrend = "bullish" | "bearish" | "neutral";
+
+function timeframeTrend(candles: Candle[]): MarketTrend {
+  if (candles.length < 50) return "neutral";
+
+  const closes = candles.map(c => c.c);
+  const fast = ema(closes.slice(-80), 20);
+  const slow = ema(closes.slice(-80), 50);
+
+  if (fast <= 0 || slow <= 0) return "neutral";
+  if (fast > slow) return "bullish";
+  if (fast < slow) return "bearish";
+  return "neutral";
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -151,6 +166,43 @@ export function signal(
     return flat(
       `No entry: regime not suitable (trend ${regime.trend}, volatility ${regime.volatility}).`
     );
+  }
+
+  let mtfDescription = "single-timeframe analysis";
+
+  // Arena entries are triggered on 5m, but only when real higher-timeframe
+  // candle histories agree. Historical backtests on other intervals retain
+  // their own timeframe and do not fabricate higher-timeframe data.
+  if (snapshot.interval === "5m") {
+    const higher = snapshot.timeframes;
+
+    if (
+      !higher?.["15m"] ||
+      !higher["1h"] ||
+      !higher["4h"] ||
+      higher["15m"].length < 50 ||
+      higher["1h"].length < 50 ||
+      higher["4h"].length < 50
+    ) {
+      return flat("No entry: complete 15m/1h/4h candle history is required for 5m Arena signals.");
+    }
+
+    const trend15m = timeframeTrend(higher["15m"]);
+    const trend1h = timeframeTrend(higher["1h"]);
+    const trend4h = timeframeTrend(higher["4h"]);
+
+    if (
+      trend15m !== regime.trend ||
+      trend1h !== regime.trend ||
+      trend4h !== regime.trend
+    ) {
+      return flat(
+        `No entry: multi-timeframe disagreement (5m ${regime.trend}, 15m ${trend15m}, 1h ${trend1h}, 4h ${trend4h}).`
+      );
+    }
+
+    mtfDescription =
+      `MTF aligned 15m/${trend15m}, 1h/${trend1h}, 4h/${trend4h}`;
   }
 
   const volumeBaseline = average(
@@ -312,7 +364,7 @@ export function signal(
     strength,
     reason:
       `${bias.toUpperCase()} ${setup.toUpperCase()} confirmed: ` +
-      `${regime.trend} trend, ` +
+      `${regime.trend} trend, ${mtfDescription}, ` +
       `EMA20 ${currentEma20.toFixed(2)}, ` +
       `EMA50 ${currentEma50.toFixed(2)}, ` +
       `RSI ${currentRsi.toFixed(1)}, ` +
