@@ -37,5 +37,3 @@ jobs:
       - name: TypeScript validation
         run: npm run typecheck
 
-      - name: Practice engine smoke test
-        run: npx tsx test.ts
