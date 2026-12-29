@@ -1,61 +1,199 @@
+
 /*
- * RACE · drives your racer in the Elyra Arena: the weekly race on simulated capital and REAL prices.
- * Run it with: npm run race   (or 24/7 for free on GitHub: the Studio's “Put it online”)
- * Every few minutes, for each market, it takes a real snapshot (data.ts), asks your racer for a decision (racer.ts)
- * and sends the position it wants to the Arena, signed with your racer's own key (AGENT_KEY, testnet only).
- * The Arena executes it at the live market price. Your racer must be entered in this week's race (Arena garage).
- * You rarely need to change this file: make the racer faster by upgrading its parts.
+ * RACE · Darkhorse Arena engine
+ * Scans BTC, ETH and SOL every 5 minutes.
+ * Practice/race mode only. No external live trading.
  */
+
 import { account, signMessage } from "./elyra-sdk/eth.js";
 import { snapshot } from "./data.js";
 import { decide } from "./racer.js";
 
-const ARENA = process.env.ARENA_URL || "https://elyraprotocol.com/api/arena";
-const MARKETS = ["BTC", "ETH", "SOL"];
-const EVERY_MINUTES = 15;                          // how often your racer looks at the markets again
-const key = process.env.AGENT_KEY;
-if (!key) throw new Error("AGENT_KEY is missing: the private key of your racer's testnet-only wallet.");
-const me = account(key);
-const held: Record<string, number> = {};
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-console.log(`Racer ${me.address} on the grid · markets ${MARKETS.join(", ")} · every ${EVERY_MINUTES} min`);
+const ARENA =
+  process.env.ARENA_URL ||
+  "https://elyraprotocol.com/api/arena";
 
-// the heartbeat: tells the Arena the racer is running (and why it did not trade, if something failed),
-// so the Arena page can show it next to your racer's name
-async function ping(status: string) {
-  const ts = Date.now();
-  const message = `Elyra Arena ping\nracer: ${me.address.toLowerCase()}\nts: ${ts}`;
-  try {
-    const r = await fetch(ARENA, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "ping", racer: me.address, ts, status: status.slice(0, 160), signature: signMessage(me, message) }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: string }; console.log(`Arena: ${j.error ?? r.status}`); }
-  } catch (e) { console.log(`Arena not reachable: ${(e as Error).message}`); }
+const MARKETS = ["BTC", "ETH", "SOL"];
+const EVERY_MINUTES = 5;
+const key = process.env.AGENT_KEY;
+
+if (!key) {
+  throw new Error(
+    "AGENT_KEY is missing: the private key of your racer's testnet-only wallet."
+  );
 }
 
-async function send(market: string, target: number, reason: string) {
+const me = account(key);
+const held: Record<string, number> = {};
+
+const sleep = (ms: number) =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+console.log(
+  `Darkhorse active · ${me.address} · markets ${MARKETS.join(", ")} · scan every ${EVERY_MINUTES} min`
+);
+
+async function ping(status: string) {
   const ts = Date.now();
-  const message = `Elyra Arena order\nracer: ${me.address.toLowerCase()}\nmarket: ${market}\ntarget: ${target}\nts: ${ts}`;
-  const r = await fetch(ARENA, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "order", racer: me.address, market, target, ts, reason, signature: signMessage(me, message) }) });
-  const j = await r.json().catch(() => ({})) as { error?: string; fill?: { price: number; equity: number } };
-  if (!r.ok) { console.log(`${market}: not executed · ${j.error ?? r.status}`); return false; }
-  console.log(`${market}: now ${target > 0 ? "long" : target < 0 ? "short" : "flat"} ${Math.abs(target)} at ${j.fill?.price} · equity ${j.fill?.equity}`);
+
+  const message =
+    `Elyra Arena ping\n` +
+    `racer: ${me.address.toLowerCase()}\n` +
+    `ts: ${ts}`;
+
+  try {
+    const response = await fetch(ARENA, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "ping",
+        racer: me.address,
+        ts,
+        status: status.slice(0, 160),
+        signature: signMessage(me, message)
+      })
+    });
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({})) as {
+        error?: string;
+      };
+
+      console.log(`Arena ping error: ${result.error ?? response.status}`);
+    }
+  } catch (error) {
+    console.log(
+      `Arena not reachable: ${(error as Error).message}`
+    );
+  }
+}
+
+async function send(
+  market: string,
+  target: number,
+  reason: string
+): Promise<boolean> {
+  const ts = Date.now();
+
+  const message =
+    `Elyra Arena order\n` +
+    `racer: ${me.address.toLowerCase()}\n` +
+    `market: ${market}\n` +
+    `target: ${target}\n` +
+    `ts: ${ts}`;
+
+  const response = await fetch(ARENA, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "order",
+      racer: me.address,
+      market,
+      target,
+      ts,
+      reason,
+      signature: signMessage(me, message)
+    })
+  });
+
+  const result = await response.json().catch(() => ({})) as {
+    error?: string;
+    fill?: {
+      price: number;
+      equity: number;
+    };
+  };
+
+  if (!response.ok) {
+    console.log(
+      `${market}: ORDER FAILED · ${result.error ?? response.status}`
+    );
+    return false;
+  }
+
+  console.log(
+    `${market}: ORDER ACCEPTED · ` +
+    `${target > 0 ? "LONG" : target < 0 ? "SHORT" : "FLAT"} ` +
+    `${Math.abs(target)} · price ${result.fill?.price ?? "n/a"} · ` +
+    `equity ${result.fill?.equity ?? "n/a"}`
+  );
+
   return true;
 }
 
-await ping("started");
+await ping("Darkhorse started");
+
+let cycle = 0;
+
 for (;;) {
+  cycle++;
+
+  console.log(`\n========== SCAN ${cycle} ==========`);
+
   let problem = "";
+
   for (const market of MARKETS) {
     try {
-      const d = await decide(await snapshot(market));
-      const size = Math.max(0, Math.min(1, Number(d.size) || 0));
-      const target = Math.round((d.action === "long" ? size : d.action === "short" ? -size : 0) * 100) / 100;
-      if (held[market] === target) continue;
-      if (await send(market, target, d.reason)) held[market] = target;
-      await sleep(61_000);                          // the Arena takes one order a minute
-    } catch (e) { console.log(`${market}: ${(e as Error).message}`); problem ||= `${market}: ${(e as Error).message}`; }
+      const marketSnapshot = await snapshot(market);
+      const decision = await decide(marketSnapshot);
+
+      const size = Math.max(
+        0,
+        Math.min(1, Number(decision.size) || 0)
+      );
+
+      const target =
+        Math.round(
+          (
+            decision.action === "long"
+              ? size
+              : decision.action === "short"
+                ? -size
+                : 0
+          ) * 100
+        ) / 100;
+
+      console.log(
+        `${market}: DECISION=${decision.action.toUpperCase()} ` +
+        `STRENGTH=${decision.strength.toFixed(2)} ` +
+        `SIZE=${size.toFixed(2)} ` +
+        `TARGET=${target}`
+      );
+
+      console.log(`${market}: REASON=${decision.reason}`);
+
+      if (held[market] === target) {
+        console.log(`${market}: unchanged from last accepted target`);
+        continue;
+      }
+
+      const accepted = await send(
+        market,
+        target,
+        decision.reason
+      );
+
+      if (accepted) {
+        held[market] = target;
+      }
+
+      await sleep(61_000);
+
+    } catch (error) {
+      const message = (error as Error).message;
+
+      console.log(`${market}: ERROR · ${message}`);
+      problem ||= `${market}: ${message}`;
+    }
   }
-  await ping(problem ? `error: ${problem}` : "ok");
+
+  await ping(
+    problem
+      ? `error: ${problem}`
+      : `scan ${cycle} completed`
+  );
+
+  console.log(`========== WAIT ${EVERY_MINUTES} MIN ==========\n`);
+
   await sleep(EVERY_MINUTES * 60_000);
 }
