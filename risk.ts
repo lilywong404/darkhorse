@@ -10,6 +10,12 @@ const TAKE_REWARD_RATIO = 2;
 const ATR_PERIOD = 14;
 const MIN_STRENGTH = 0.68;
 
+// Conservative round-trip assumptions aligned with backtest.ts.
+// These are estimates, not a claim about Elyra's exact fill schedule.
+const ESTIMATED_FEE_RATE = 0.0005;
+const ESTIMATED_SLIPPAGE_RATE = 0.0005;
+const MIN_NET_REWARD_RISK = 1.2;
+
 export type RiskResult = {
   size: number;
   stop: number;
@@ -104,12 +110,30 @@ export function sizeAndStops(
     return rejected(price, "Invalid stop distance.");
   }
 
-  // Stronger signals may use more of the risk budget.
-  const effectiveRisk =
-    RISK_PER_TRADE * signal.strength;
+  const takeDistance = stopDistance * TAKE_REWARD_RATIO;
+  const roundTripCostPerUnit =
+    price * 2 * (ESTIMATED_FEE_RATE + ESTIMATED_SLIPPAGE_RATE);
+  const netRewardPerUnit = takeDistance - roundTripCostPerUnit;
+  const riskPerUnit = stopDistance + roundTripCostPerUnit;
+  const netRewardRisk =
+    riskPerUnit > 0 ? netRewardPerUnit / riskPerUnit : 0;
 
+  if (
+    !Number.isFinite(netRewardRisk) ||
+    netRewardPerUnit <= 0 ||
+    netRewardRisk < MIN_NET_REWARD_RISK
+  ) {
+    return rejected(
+      price,
+      `Entry rejected: estimated round-trip fees/slippage leave net R:R ${netRewardRisk.toFixed(2)}, below ${MIN_NET_REWARD_RISK.toFixed(2)}.`
+    );
+  }
+
+  // Include estimated round-trip execution costs in the risk budget,
+  // not just the distance from entry to stop.
+  const effectiveRisk = RISK_PER_TRADE * signal.strength;
   const riskBudget = equity * effectiveRisk;
-  const sizeByRisk = riskBudget / stopDistance;
+  const sizeByRisk = riskBudget / riskPerUnit;
 
   const maxNotional = equity * MAX_NOTIONAL_EQUITY;
   const sizeByExposure = maxNotional / price;
@@ -132,9 +156,6 @@ export function sizeAndStops(
       ? price - stopDistance
       : price + stopDistance;
 
-  const takeDistance =
-    stopDistance * TAKE_REWARD_RATIO;
-
   const take =
     signal.bias === "long"
       ? price + takeDistance
@@ -150,7 +171,7 @@ export function sizeAndStops(
   }
 
   const notional = size * price;
-  const actualRisk = size * stopDistance;
+  const actualRisk = size * riskPerUnit;
 
   return {
     size,
@@ -163,6 +184,8 @@ export function sizeAndStops(
       `signal strength ${signal.strength.toFixed(2)}, ` +
       `exposure ${(notional / equity * 100).toFixed(1)}%, ` +
       `stop ${STOP_ATR_MULTIPLIER} ATR, ` +
-      `reward/risk ${TAKE_REWARD_RATIO}:1.`
+      `gross reward/risk ${TAKE_REWARD_RATIO}:1, ` +
+      `estimated net reward/risk ${netRewardRisk.toFixed(2)}:1, ` +
+      `round-trip cost estimate ${(roundTripCostPerUnit / price * 100).toFixed(2)}%.`
   };
 }
