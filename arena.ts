@@ -5,7 +5,7 @@
  */
 
 import { account, signMessage } from "./elyra-sdk/eth.js";
-import { snapshot } from "./data.js";
+import { multiTimeframeSnapshot } from "./data.js";
 import { decide } from "./racer.js";
 
 const ARENA =
@@ -146,7 +146,7 @@ for (;;) {
 
   for (const market of MARKETS) {
     try {
-      const marketSnapshot = await snapshot(market, "5m");
+      const marketSnapshot = await multiTimeframeSnapshot(market);
       const decision = await decide(marketSnapshot);
 
       const size = Math.max(
