@@ -1,7 +1,6 @@
-
 /*
  * RACE · Darkhorse Arena engine
- * Scans BTC, ETH and SOL every 5 minutes.
+ * Scans BTC, ETH and SOL on a five-minute start-to-start schedule.
  * Practice/race mode only. No external live trading.
  */
 
@@ -15,6 +14,7 @@ const ARENA =
 
 const MARKETS = ["BTC", "ETH", "SOL"];
 const EVERY_MINUTES = 5;
+const SCAN_INTERVAL_MS = EVERY_MINUTES * 60_000;
 const key = process.env.AGENT_KEY;
 
 if (!key) {
@@ -24,6 +24,11 @@ if (!key) {
 }
 
 const me = account(key);
+
+// This cache is process-local. It avoids duplicate targets during one
+// running job, but it is NOT an authoritative record of Arena positions.
+// Do not persist it as a position ledger without a documented Arena
+// position/read endpoint and verified order semantics.
 const held: Record<string, number> = {};
 
 const sleep = (ms: number) =>
@@ -51,7 +56,8 @@ async function ping(status: string) {
         ts,
         status: status.slice(0, 160),
         signature: signMessage(me, message)
-      })
+      }),
+      signal: AbortSignal.timeout(20_000)
     });
 
     if (!response.ok) {
@@ -95,7 +101,8 @@ async function send(
       ts,
       reason,
       signature: signMessage(me, message)
-    })
+    }),
+    signal: AbortSignal.timeout(20_000)
   });
 
   const result = await response.json().catch(() => ({})) as {
@@ -126,6 +133,9 @@ async function send(
 await ping("Darkhorse started");
 
 let cycle = 0;
+// Anchor scans to the start time so the market-processing duration does
+// not accumulate into the five-minute interval.
+let nextScanAt = Date.now();
 
 for (;;) {
   cycle++;
@@ -187,9 +197,6 @@ for (;;) {
       if (accepted) {
         held[market] = target;
       }
-
-      await sleep(61_000);
-
     } catch (error) {
       const message = (error as Error).message;
 
@@ -204,9 +211,25 @@ for (;;) {
       : `scan ${cycle} completed`
   );
 
+  // Schedule the next scan five minutes after this cycle STARTED.
+  // If a cycle overruns, skip missed slots instead of firing rapid
+  // catch-up scans and creating unnecessary order churn.
+  nextScanAt += SCAN_INTERVAL_MS;
+
+  if (nextScanAt <= Date.now()) {
+    const missedSlots =
+      Math.floor((Date.now() - nextScanAt) / SCAN_INTERVAL_MS) + 1;
+    nextScanAt += missedSlots * SCAN_INTERVAL_MS;
+    console.log(
+      `Scan overran its slot; skipped ${missedSlots} missed interval(s).`
+    );
+  }
+
+  const waitMs = Math.max(0, nextScanAt - Date.now());
+
   console.log(
-    `========== WAIT ${EVERY_MINUTES} MIN ==========\n`
+    `========== WAIT ${Math.ceil(waitMs / 1000)}s UNTIL NEXT SCAN ==========\n`
   );
 
-  await sleep(EVERY_MINUTES * 60_000);
+  await sleep(waitMs);
 }
