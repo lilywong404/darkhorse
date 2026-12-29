@@ -14,7 +14,7 @@ const EMA_FAST = 20;
 const EMA_SLOW = 50;
 const ATR_PERIOD = 14;
 const CANDLES_PER_HOUR = 12;
-const HISTORY_LIMIT = 288;
+const HISTORY_LIMIT = 480;
 
 function validCandles(snapshot: Snapshot): boolean {
   return (
@@ -28,6 +28,8 @@ function validCandles(snapshot: Snapshot): boolean {
       Number.isFinite(c.c) &&
       Number.isFinite(c.v) &&
       c.o > 0 &&
+      c.l > 0 &&
+      c.c > 0 &&
       c.h >= Math.max(c.o, c.c) &&
       c.l <= Math.min(c.o, c.c) &&
       c.h >= c.l &&
@@ -52,22 +54,43 @@ function calculateEma(values: number[], period: number): number {
 }
 
 function aggregateHourly(candles: Candle[]): Candle[] {
+  const buckets = new Map<number, Candle[]>();
+
+  // Align bars to actual UTC clock hours rather than starting a new
+  // synthetic hour at whichever candle happens to be first in the array.
+  for (const candle of candles) {
+    const hourStart = Math.floor(candle.t / 3_600_000) * 3_600_000;
+    const bucket = buckets.get(hourStart) ?? [];
+    bucket.push(candle);
+    buckets.set(hourStart, bucket);
+  }
+
   const hourly: Candle[] = [];
 
-  for (
-    let i = 0;
-    i + CANDLES_PER_HOUR <= candles.length;
-    i += CANDLES_PER_HOUR
-  ) {
-    const group = candles.slice(i, i + CANDLES_PER_HOUR);
+  for (const [hourStart, rawGroup] of [...buckets.entries()].sort(
+    (a, b) => a[0] - b[0],
+  )) {
+    const group = [...rawGroup].sort((a, b) => a.t - b.t);
+
+    // Ignore partial or gapped hours. A valid hourly candle must contain
+    // all twelve completed five-minute candles in their expected slots.
+    if (
+      group.length !== CANDLES_PER_HOUR ||
+      group.some(
+        (candle, index) =>
+          candle.t !== hourStart + index * 300_000,
+      )
+    ) {
+      continue;
+    }
 
     hourly.push({
-      t: group[0].t,
+      t: hourStart,
       o: group[0].o,
       h: Math.max(...group.map(c => c.h)),
       l: Math.min(...group.map(c => c.l)),
       c: group[group.length - 1].c,
-      v: group.reduce((sum, c) => sum + c.v, 0)
+      v: group.reduce((sum, c) => sum + c.v, 0),
     });
   }
 
