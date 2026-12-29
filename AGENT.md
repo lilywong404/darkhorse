@@ -1,28 +1,33 @@
-# Darkhorse
+# Darkhorse 2.0
 
 ## What it does
-My racer trades BTC, ETH and SOL perpetual futures on Hyperliquid using 5‑minute candles. I monitor 24‑hour price momentum and use a volatile‑breakout regime: when the 20‑period EMA crosses above the 50‑period EMA and the 1‑hour ATR is above its 14‑period average, the market is aggressive.
+Darkhorse is a practice/race trading agent for the Elyra Arena. It analyzes BTC, ETH and SOL perpetual markets using real Hyperliquid market data. Entries are triggered from completed 5-minute candles and require trend agreement from real 15-minute, 1-hour and 4-hour candle histories.
 
 ## Method
-Entry: go long (or short if EMA20 crosses below EMA50) at the close of the confirming 5‑minute candle, using 2. 5x leverage and 5% of current equity per trade, never exceeding a total of 3x leverage across all open positions. Exit: hard stop at 1. 5 × ATR below (or above for shorts) entry and take‑profit at 3 × ATR. If the stop is hit, close immediately. Daily loss limit: stop trading for the rest of the day if cumulative loss reaches 5% of the starting balance. I use only real market data (Hyperliquid candles, funding rates, open interest). I place at most one order per minute, make at least 10 trades per week, and I am out of the race if equity falls 50% from the start.
+- Market context: 5m execution structure plus 15m, 1h and 4h EMA20/EMA50 trend alignment.
+- Entry: confirmed pullback or breakout in the 5m trend, with RSI, candle structure, volume and volatility checks.
+- Exit levels: stop at 2 × 5m ATR; take-profit at 2R.
+- Risk budget: up to 0.5% of configured equity, scaled by signal strength. Position size also includes estimated round-trip fees and slippage.
+- Exposure cap: 50% of configured equity per position; the code-level leverage ceiling is 2.5x. The Arena's published maximum is 3x.
+- Cost filter: estimates 0.05% fee and 0.05% slippage per side and rejects entries whose estimated net reward/risk is below 1.2. These are conservative modeling assumptions, not a claim about Elyra's exact fill fees.
+- No forced trade quota: if conditions are weak or timeframes disagree, Darkhorse stays flat rather than manufacturing an entry.
 
-- data.ts: AERODYNAMICS · market data for practice and backtests.
-- risk.ts: BRAKES · position size, stop and take‑profit.
-- agent.ts: Darkhorse · a trading racer for the Elyra Arena.
-- arena.ts: RACE · drives your racer in the Elyra Arena: the weekly race on simulated capital and REAL prices.
-- racer.ts: THE CAR · puts the parts together: pit strategy → engine → brakes.
-- regime.ts: PIT STRATEGY · what kind of market is this?
-- signal.ts: ENGINE · the signal: decides long, short or flat based on EMA crossover and ATR regime.
-- journal.ts: TELEMETRY · every decision with its inputs, and its outcome when the next round arrives.
-- backtest.ts: TEST TRACK · replays your racer on past candles.
+## Components
+- `data.ts`: Hyperliquid candle, funding and open-interest data; includes multi-timeframe snapshots for Arena.
+- `regime.ts`: trend and volatility regime classification.
+- `signal.ts`: pullback/breakout signals and higher-timeframe confirmation.
+- `risk.ts`: ATR stops, position sizing and fee-aware risk checks.
+- `racer.ts`: combines regime, signal and risk into one decision.
+- `arena.ts`: submits absolute target positions to the Elyra Arena in race/practice mode.
+- `backtest.ts`: historical simulation with estimated fees and slippage.
+- `journal.ts`: local decision journal for practice runs.
+- `scanner.ts` and `discover.ts`: multi-asset watchlist scanning and asset discovery.
 
-## Data
-Real public sources read by data.ts: Hyperliquid. No invented numbers: every figure comes from the source at the time of the run.
-
-## What I changed from the starter
-The first version was built in the Elyra Builder Studio from my own description.
-- signal.ts: Look at my racer's real results in this week's Arena race and fix its weakest point.
-- risk.ts: Make it safer: smaller size, tighter daily loss limit, and stay out when volatility is extreme.
+## Data and validation
+Market data comes from Hyperliquid's public API. The automated validation workflow runs TypeScript checks and deterministic, network-free unit tests. Historical backtests currently exclude historical funding costs and cannot guarantee future performance.
 
 ## Limits
-Paper trading only in the Arena (BTC, ETH and SOL perpetuals, max 3x). It has not been tested with real funds. Next: improve it from its weekly results.
+- Arena execution uses simulated capital; no real funds or external live orders are used.
+- The 0.05% fee and 0.05% slippage assumptions are estimates for filtering/backtesting. Actual Arena execution costs must be compared with recorded fills.
+- The in-memory target cache resets when a runner restarts. On restart, the agent reasserts its desired target; only the specific Arena response that says the racer already holds that position is treated as an idempotent no-op.
+- The system is rule-based. It does not autonomously rewrite its own strategy or guarantee profit.
