@@ -18,6 +18,11 @@ export type Snapshot = {
   candles: Candle[];
   funding?: number;
   openInterest?: number;
+  timeframes?: {
+    "15m"?: Candle[];
+    "1h"?: Candle[];
+    "4h"?: Candle[];
+  };
 };
 
 export type Decision = {
