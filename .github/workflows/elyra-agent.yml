@@ -39,5 +39,6 @@ jobs:
           if [ -z "$AGENT_KEY" ]; then echo "::error title=Missing key::Add the AGENT_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
       - name: Race
         env:
-          AGENT_KEY: ${{ secrets.AGENT_KEY }}
+        AGENT_KEY: ${{ secrets.AGENT_KEY }}
+        START_EQUITY: ${{ vars.START_EQUITY }}
         run: npx tsx arena.ts
