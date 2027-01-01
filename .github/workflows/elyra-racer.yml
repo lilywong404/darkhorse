@@ -1,0 +1,54 @@
+# Drives this racer in the Elyra Arena from GitHub's servers (free on public repositories).
+# A GitHub job lasts up to 6 hours: each run here lasts 5 hours, then starts the next one itself, so
+# the hand-over takes about a minute. The hourly start is only a fallback, for a run that failed or was stopped.
+# Needs one repository secret (Settings > Secrets and variables > Actions): RACER_KEY, the racer's testnet-only key
+# (racers set up before it existed keep using AGENT_KEY).
+name: Elyra racer
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    paths: [".elyra/launch-racer"]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: elyra-racer
+  # a scheduled or handed-over start waits for the running one to finish; Launch replaces it at once
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Keep the schedule alive
+        run: |
+          # GitHub pauses scheduled runs after 60 days without activity: a tiny commit every 25 days keeps it running
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2160000 ]; then
+            mkdir -p .elyra && date -u +%FT%TZ > .elyra/heartbeat
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .elyra/heartbeat && git commit -m "Keep-alive" && git push || true
+          fi
+      - run: npm install --no-audit --no-fund
+      - name: Check the key
+        env:
+          AGENT_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
+        run: |
+          if [ -z "$AGENT_KEY" ]; then echo "::error title=Missing key::Add the RACER_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
+      - name: Race
+        env:
+          AGENT_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
+        run: |
+          # races for 5 hours, then hands over to the next run (below)
+          timeout 5h npx tsx arena.ts || [ $? -eq 124 ]
+      - name: Hand over to the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run elyra-racer.yml --ref "${{ github.ref_name }}" || echo "Could not start the next run, the hourly start takes over."
